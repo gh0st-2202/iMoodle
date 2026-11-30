@@ -5,8 +5,11 @@ import android.app.Application
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import androidx.lifecycle.ProcessLifecycleOwner
 import dagger.hilt.android.HiltAndroidApp
 import onion.gh0st.iMoodle.core.AppIconManager
+import onion.gh0st.iMoodle.data.auth.AppLockManager
+import javax.inject.Inject
 
 /**
  * Punto de entrada del proceso y raíz del grafo de dependencias de
@@ -55,6 +58,9 @@ import onion.gh0st.iMoodle.core.AppIconManager
 @HiltAndroidApp
 class IMoodleApp : Application() {
 
+    @Inject
+    lateinit var appLockManager: AppLockManager
+
     /** Contador de Activities resumidas; `0` significa «app en segundo plano». */
     private var resumedActivities = 0
 
@@ -73,6 +79,7 @@ class IMoodleApp : Application() {
     override fun onCreate() {
         super.onCreate()
         AppIconManager.syncSavedIcon(this)
+        ProcessLifecycleOwner.get().lifecycle.addObserver(appLockManager)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
 
             /**

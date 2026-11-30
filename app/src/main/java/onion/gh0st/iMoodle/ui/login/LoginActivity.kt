@@ -16,10 +16,18 @@ import android.widget.Spinner
 import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.biometric.AuthenticationRequest
+import androidx.biometric.AuthenticationRequest.Biometric.Fallback
+import androidx.biometric.AuthenticationRequest.Companion.biometricRequest
+import androidx.biometric.AuthenticationResult
+import androidx.biometric.AuthenticationResultCallback
+import androidx.biometric.BiometricManager
+import androidx.biometric.registerForAuthenticationResult
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -69,6 +77,8 @@ import onion.gh0st.iMoodle.ui.main.MainActivity
 @AndroidEntryPoint
 class LoginActivity : ThemedActivity() {
 
+    override val requiresAppLock: Boolean = false
+
     /** Campo de texto donde se escribe el usuario. */
     private lateinit var inpUser: EditText
 
@@ -81,11 +91,28 @@ class LoginActivity : ThemedActivity() {
     /** Botón de "Iniciar sesión". */
     private lateinit var btnLogin: Button
 
+    /** Botón opcional para reintentar la autenticación biométrica. */
+    private var btnBiometric: Button? = null
+
     /** Botón con forma de ojo 👁️ para ver u ocultar la contraseña. */
     private lateinit var btnTogglePass: ImageView
 
     /** ViewModel que contiene la lógica real del login. */
     private val viewModel: LoginViewModel by viewModels()
+
+    private val authLauncher = registerForAuthenticationResult(
+        resultCallback = object : AuthenticationResultCallback {
+            override fun onAuthResult(result: AuthenticationResult) {
+                when (result) {
+                    is AuthenticationResult.Success -> viewModel.onBiometricSuccess()
+                    is AuthenticationResult.Error,
+                    is AuthenticationResult.CustomFallbackSelected -> viewModel.onBiometricCancelled()
+                }
+            }
+
+            override fun onAuthAttemptFailed() = Unit
+        }
+    )
 
     /**
      * Texto de bienvenida pendiente de mostrar en `MainActivity`.
@@ -197,6 +224,9 @@ class LoginActivity : ThemedActivity() {
         spinnerCentro = findViewById(R.id.spinner_centro)
         btnLogin = findViewById(R.id.btn_login)
         btnTogglePass = findViewById(R.id.btn_toggle_pass)
+        btnBiometric = findViewById(R.id.btn_biometric)
+
+        btnBiometric?.setOnClickListener { viewModel.retryBiometricAuth() }
 
         btnLogin.setOnClickListener {
             val selectedPosition = spinnerCentro.selectedItemPosition
@@ -365,6 +395,7 @@ class LoginActivity : ThemedActivity() {
             btnLogin.isEnabled = state.isButtonEnabled
             btnLogin.alpha = state.buttonAlpha
             btnLogin.setText(state.buttonTextResId)
+            btnBiometric?.isVisible = state.showBiometricRetry
             if (spinnerCentro.selectedItemPosition != state.selectedCentroIndex) {
                 spinnerCentro.setSelection(state.selectedCentroIndex)
             }
@@ -388,6 +419,7 @@ class LoginActivity : ThemedActivity() {
             when (event) {
                 is LoginEvent.ShowToast -> runCatching { showToast(event) }
                 LoginEvent.NavigateToMain -> navigateToMain()
+                LoginEvent.RequestBiometricAuth -> launchBiometricPrompt()
             }
         }
     }
@@ -440,6 +472,26 @@ class LoginActivity : ThemedActivity() {
      * intent como [EXTRA_WELCOME_MESSAGE] para que `MainActivity` lo
      * dibuje al entrar, sin haber tenido que mostrarlo sobre el login.
      */
+    private fun launchBiometricPrompt() {
+        val canAuth = BiometricManager.from(this).canAuthenticate(
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL,
+        )
+        if (canAuth != BiometricManager.BIOMETRIC_SUCCESS) {
+            viewModel.onBiometricNotAvailable()
+            return
+        }
+
+        val request = biometricRequest(
+            title = getString(R.string.biometric_prompt_title),
+            authFallbacks = arrayOf(Fallback.DeviceCredential),
+        ) {
+            setSubtitle(getString(R.string.biometric_prompt_subtitle))
+            setMinStrength(AuthenticationRequest.Biometric.Strength.Class3())
+        }
+        authLauncher.launch(request)
+    }
+
     private fun navigateToMain() {
         val mainIntent = Intent(this, MainActivity::class.java)
         DeepLinkExtras.copy(
@@ -450,6 +502,7 @@ class LoginActivity : ThemedActivity() {
             mainIntent.putExtra(EXTRA_WELCOME_MESSAGE, welcome)
             pendingWelcomeMessage = null
         }
+        appLockManager.markUnlocked()
         startActivity(mainIntent)
         finish()
     }

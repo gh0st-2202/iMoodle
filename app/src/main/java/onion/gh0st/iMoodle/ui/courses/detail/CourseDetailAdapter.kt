@@ -416,6 +416,7 @@ class CourseDetailAdapter(
             is ModuleType.Url -> R.drawable.ic_web
             is ModuleType.Page -> R.drawable.ic_web
             is ModuleType.Book -> R.drawable.ic_courses
+            is ModuleType.Quiz -> R.drawable.ic_quiz
             is ModuleType.Scorm -> R.drawable.ic_scrom
             is ModuleType.Label -> R.drawable.ic_courses
             is ModuleType.Other -> R.drawable.ic_lock

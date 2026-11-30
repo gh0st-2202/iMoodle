@@ -31,6 +31,7 @@ import onion.gh0st.iMoodle.ui.files.FileDownloadDialog
 import onion.gh0st.iMoodle.ui.forum.list.ForumFragment
 import onion.gh0st.iMoodle.ui.glossary.GlossaryFragment
 import onion.gh0st.iMoodle.ui.grades.GradesFragment
+import onion.gh0st.iMoodle.ui.quiz.QuizDetailFragment
 import onion.gh0st.iMoodle.ui.wiki.WikiFragment
 
 /**
@@ -265,6 +266,7 @@ class CourseDetailFragment : Fragment(R.layout.fragment_course_detail) {
             is ModuleType.Forum -> openForum(moduleType.module)
             is ModuleType.Glossary -> openGlossary(moduleType.module)
             is ModuleType.Wiki -> openWiki(moduleType.module)
+            is ModuleType.Quiz -> openQuiz(moduleType.module)
             is ModuleType.Label -> Unit
             is ModuleType.Other -> openGeneric(moduleType.module)
         }
@@ -373,6 +375,27 @@ class CourseDetailFragment : Fragment(R.layout.fragment_course_detail) {
             replace(
                 R.id.detail_container,
                 WikiFragment.newInstance(module.instance, module.name),
+            )
+            addToBackStack(null)
+        }
+    }
+
+    /**
+     * Navega al detalle de un cuestionario usando `detail_container`.
+     *
+     * @param module Módulo de tipo cuestionario.
+     */
+    private fun openQuiz(module: CourseModule) {
+        val courseId = arguments?.getInt(FragmentArgs.COURSE_ID) ?: 0
+        parentFragmentManager.commit {
+            replace(
+                R.id.detail_container,
+                QuizDetailFragment.newInstance(
+                    courseId = courseId,
+                    cmId = module.id,
+                    quizName = module.name,
+                    moduleUrl = module.url,
+                ),
             )
             addToBackStack(null)
         }

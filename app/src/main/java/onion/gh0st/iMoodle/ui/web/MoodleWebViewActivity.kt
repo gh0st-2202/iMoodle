@@ -15,8 +15,6 @@ import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
@@ -29,7 +27,6 @@ import onion.gh0st.iMoodle.R
 import onion.gh0st.iMoodle.databinding.ActivityWebBinding
 import onion.gh0st.iMoodle.ui.common.ThemedActivity
 import onion.gh0st.iMoodle.ui.common.WebUrls
-import onion.gh0st.iMoodle.domain.model.web.WebCookie
 
 /**
  * WebView embebido para contenido de Moodle.
@@ -416,98 +413,12 @@ class MoodleWebViewActivity : ThemedActivity() {
      *   dominio explícito.
      */
     private suspend fun syncCookiesFromOkHttpToWebView(fallbackUrl: String) {
-        val cookieManager = CookieManager.getInstance()
-        cookieManager.setAcceptCookie(true)
-        enableThirdPartyCookies(cookieManager)
-
-        val sessionCookies = viewModel.currentSession?.cookies.orEmpty()
-        if (sessionCookies.isEmpty()) return
-
-        /*
-         * Chromium gestiona estas operaciones de forma asíncrona: sin
-         * esperar al callback, `loadUrl` puede partir antes de que las
-         * cookies estén realmente escritas y Moodle no las reciba.
-         */
-        @Suppress("DEPRECATION")
-        cookieManager.removeExpiredCookie()
-        cookieManager.removeSessionCookiesAwait()
-        sessionCookies.forEach { cookie ->
-            val cookieBaseUrl = cookie.domain
-                ?.trimStart('.')
-                ?.takeIf { it.isNotBlank() }
-                ?.let { "https://$it" }
-                ?: fallbackUrl
-            cookieManager.setCookieAwait(cookieBaseUrl, cookie.toHeaderString())
-        }
-        cookieManager.flush()
-    }
-
-    /** Versión suspendida de `removeSessionCookies`, espera al callback. */
-    private suspend fun CookieManager.removeSessionCookiesAwait(): Boolean =
-        suspendCancellableCoroutine { continuation ->
-            removeSessionCookies { removed ->
-                if (continuation.isActive) continuation.resume(removed)
-            }
-        }
-
-    /** Versión suspendida de `setCookie`, espera al callback. */
-    private suspend fun CookieManager.setCookieAwait(url: String, value: String): Boolean =
-        suspendCancellableCoroutine { continuation ->
-            setCookie(url, value) { set ->
-                if (continuation.isActive) continuation.resume(set)
-            }
-        }
-
-    /**
-     * Habilita cookies de terceros para el WebView.
-     *
-     * ## Por qué
-     *
-     * Porque el contenido embebido de otros dominios de la Junta
-     * (por ejemplo, el reproductor de vídeo) necesita cookies para
-     * funcionar con la sesión activa.
-     *
-     * @param cookieManager `CookieManager` del WebView.
-     */
-    private fun enableThirdPartyCookies(cookieManager: CookieManager) {
-        cookieManager.setAcceptThirdPartyCookies(binding.webview, true)
-    }
-
-    /**
-     * Serializa una [WebCookie] al formato de cabecera `Cookie:`.
-     *
-     * ## Qué incluye
-     *
-     * - Nombre y valor.
-     * - Dominio **solo si es de dominio** (empieza por `.`). Una
-     *   cookie *host-only* no debe declarar `Domain`: Chromium la
-     *   asociaría al dominio completo y dejaría de enviarla.
-     * - Path (si lo tiene).
-     * - `Secure` (si lo tiene).
-     * - `HttpOnly` (si lo tiene).
-     *
-     * - `SameSite=Lax`, siempre.
-     *
-     * ## Sobre `SameSite`
-     *
-     * El modelo de dominio no expone este atributo, pero no hace falta:
-     * la cadena se construye a mano y se la entrega a `CookieManager`
-     * (Chromium), que sí lo interpreta. `Lax` es además el valor que
-     * Chromium aplica por defecto a las cookies que no lo indican, así
-     * que declararlo explícitamente no cambia el comportamiento y deja
-     * la política a la vista. La navegación de esta pantalla es siempre
-     * dentro del propio dominio de Moodle, donde `Lax` envía la cookie.
-     *
-     * @receiver Cookie de la sesión.
-     * @return Representación en formato cabecera HTTP.
-     */
-    private fun WebCookie.toHeaderString(): String = buildString {
-        append("$name=$value")
-        if (domain?.startsWith(".") == true) append("; Domain=$domain")
-        path?.let { cookiePath -> append("; Path=$cookiePath") }
-        if (secure) append("; Secure")
-        if (httpOnly) append("; HttpOnly")
-        append("; SameSite=Lax")
+        WebViewCookieSync.sync(
+            cookieManager = CookieManager.getInstance(),
+            webView = binding.webview,
+            cookies = viewModel.currentSession?.cookies.orEmpty(),
+            fallbackUrl = fallbackUrl,
+        )
     }
 
     /**

@@ -11,6 +11,7 @@ import onion.gh0st.iMoodle.domain.usecase.session.GetCurrentUser
 import onion.gh0st.iMoodle.domain.usecase.session.Logout
 import onion.gh0st.iMoodle.domain.usecase.session.ObserveSession
 import onion.gh0st.iMoodle.domain.usecase.session.UpdateCurrentUser
+import onion.gh0st.iMoodle.fakes.FakeBiometricLockRepository
 import onion.gh0st.iMoodle.fakes.FakeSessionRepository
 import onion.gh0st.iMoodle.fakes.FakeUserProfileRepository
 import onion.gh0st.iMoodle.fakes.TestSessions
@@ -38,7 +39,8 @@ class ProfileViewModelTest {
             getCurrentUser = GetCurrentUser(sessionRepo),
             enrichUserProfile = EnrichUserProfile(profileRepo),
             updateCurrentUser = UpdateCurrentUser(sessionRepo),
-            performLogout = Logout(sessionRepo),
+            performLogout = Logout(sessionRepo, FakeBiometricLockRepository()),
+            biometricLockRepository = FakeBiometricLockRepository(),
         )
 
     @Test

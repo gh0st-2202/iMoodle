@@ -18,6 +18,7 @@ import onion.gh0st.iMoodle.domain.model.auth.AuthException
 import onion.gh0st.iMoodle.domain.model.session.ActiveSession
 import onion.gh0st.iMoodle.domain.model.session.CasCredentials
 import onion.gh0st.iMoodle.domain.model.session.Provincia
+import onion.gh0st.iMoodle.domain.repository.session.BiometricLockRepository
 import onion.gh0st.iMoodle.domain.usecase.session.Login
 import onion.gh0st.iMoodle.domain.usecase.session.TryAutoLogin
 import javax.inject.Inject
@@ -58,6 +59,7 @@ data class LoginUiState(
     val buttonAlpha: Float = 0.5f,
     val buttonTextResId: Int = R.string.action_login,
     val selectedCentroIndex: Int = 0,
+    val showBiometricRetry: Boolean = false,
 )
 
 /**
@@ -94,6 +96,12 @@ sealed interface LoginEvent {
      * Navega a `MainActivity` cerrando la pila de login.
      */
     data object NavigateToMain : LoginEvent
+
+    /**
+     * Solicita a la UI que lance el prompt biométrico para desbloquear
+     * el auto-login pendiente.
+     */
+    data object RequestBiometricAuth : LoginEvent
 }
 
 /**
@@ -139,6 +147,7 @@ sealed interface LoginEvent {
 class LoginViewModel @Inject constructor(
     private val performLogin: Login,
     private val autoLogin: TryAutoLogin,
+    private val biometricLockRepository: BiometricLockRepository,
 ) : ViewModel() {
 
     /** Estado interno de la pantalla. */
@@ -176,6 +185,9 @@ class LoginViewModel @Inject constructor(
      * sesión y gastarían peticiones y tokens duplicados.
      */
     private var authJob: Job? = null
+
+    /** Sesión recuperada pendiente de confirmación biométrica. */
+    private var pendingBiometricSession: ActiveSession? = null
 
     /**
      * Bloque de inicialización. Se ejecuta al construir el
@@ -291,6 +303,7 @@ class LoginViewModel @Inject constructor(
     fun login(provincia: Provincia, user: String, pass: String) {
         if (authJob?.isActive == true) return
 
+        pendingBiometricSession = null
         hasInput = true
         authJob = viewModelScope.launch {
             setLoading()
@@ -298,6 +311,28 @@ class LoginViewModel @Inject constructor(
                 .onSuccess { activeSession -> onSessionReady(activeSession) }
                 .onFailure { exception -> emitError(exception) }
         }
+    }
+
+    // --- Callbacks biométricos ---
+
+    fun onBiometricSuccess() {
+        val session = pendingBiometricSession ?: return
+        pendingBiometricSession = null
+        viewModelScope.launch { onSessionReady(session) }
+    }
+
+    fun onBiometricNotAvailable() {
+        onBiometricSuccess()
+    }
+
+    fun onBiometricCancelled() {
+        stopLoading()
+        _uiState.update { it.copy(showBiometricRetry = pendingBiometricSession != null) }
+    }
+
+    fun retryBiometricAuth() {
+        if (pendingBiometricSession == null) return
+        viewModelScope.launch { _events.send(LoginEvent.RequestBiometricAuth) }
     }
 
     // --- Métodos internos ---
@@ -318,6 +353,7 @@ class LoginViewModel @Inject constructor(
             isButtonEnabled = false,
             buttonAlpha = 0.5f,
             buttonTextResId = R.string.loading_connecting,
+            showBiometricRetry = false,
         )
     }
 
@@ -350,7 +386,16 @@ class LoginViewModel @Inject constructor(
      * @param activeSession Sesión recuperada, o `null` si no había.
      */
     private suspend fun handleAutoLoginResult(activeSession: ActiveSession?) {
-        if (activeSession != null) onSessionReady(activeSession) else stopLoading()
+        if (activeSession == null) {
+            stopLoading()
+            return
+        }
+        if (biometricLockRepository.isBiometricLockEnabled()) {
+            pendingBiometricSession = activeSession
+            _events.send(LoginEvent.RequestBiometricAuth)
+        } else {
+            onSessionReady(activeSession)
+        }
     }
 
     /**

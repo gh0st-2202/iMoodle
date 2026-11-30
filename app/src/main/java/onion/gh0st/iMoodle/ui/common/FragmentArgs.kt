@@ -42,6 +42,21 @@ internal object FragmentArgs {
     /** Identificador de un intento de cuestionario. */
     const val ATTEMPT_ID = "ATTEMPT_ID"
 
+    /** Identificador interno de un cuestionario (`quiz.id`). */
+    const val QUIZ_ID = "QUIZ_ID"
+
+    /** Tiempo límite del cuestionario en segundos (`0` = sin límite). */
+    const val QUIZ_TIME_LIMIT = "QUIZ_TIME_LIMIT"
+
+    /** Segundos entre autoguardados del intento (`0` = desactivado). */
+    const val QUIZ_AUTOSAVE_PERIOD = "QUIZ_AUTOSAVE_PERIOD"
+
+    /** Página por la que se reanuda el intento. */
+    const val QUIZ_INITIAL_PAGE = "QUIZ_INITIAL_PAGE"
+
+    /** Nota máxima del cuestionario, para formatear la revisión. */
+    const val QUIZ_MAX_GRADE = "QUIZ_MAX_GRADE"
+
     /** Identificador del foro. */
     const val FORUM_ID = "FORUM_ID"
 

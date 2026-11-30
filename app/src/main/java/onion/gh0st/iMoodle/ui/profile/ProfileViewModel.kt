@@ -7,6 +7,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
@@ -18,6 +19,7 @@ import onion.gh0st.iMoodle.domain.usecase.session.EnrichUserProfile
 import onion.gh0st.iMoodle.domain.usecase.session.GetCurrentUser
 import onion.gh0st.iMoodle.domain.usecase.session.Logout
 import onion.gh0st.iMoodle.domain.usecase.session.ObserveSession
+import onion.gh0st.iMoodle.domain.repository.session.BiometricLockRepository
 import onion.gh0st.iMoodle.domain.usecase.session.UpdateCurrentUser
 import javax.inject.Inject
 
@@ -99,7 +101,14 @@ class ProfileViewModel @Inject constructor(
     private val enrichUserProfile: EnrichUserProfile,
     private val updateCurrentUser: UpdateCurrentUser,
     private val performLogout: Logout,
+    private val biometricLockRepository: BiometricLockRepository,
 ) : ViewModel() {
+
+    val isBiometricLockEnabled: StateFlow<Boolean> = biometricLockRepository.isEnabled
+
+    fun setBiometricLockEnabled(enabled: Boolean) {
+        biometricLockRepository.setBiometricLockEnabled(enabled)
+    }
 
     /** Estado interno de la pantalla. */
     private val _uiState = MutableStateFlow(ProfileUiState())

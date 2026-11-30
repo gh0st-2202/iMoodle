@@ -2,6 +2,19 @@
 <resources>
     <string name="app_name">iMoodle</string>
 
+    <!-- Biometría -->
+    <string name="biometric_prompt_title">Acceso a iMoodle</string>
+    <string name="biometric_prompt_subtitle">Confirma tu identidad para continuar</string>
+    <string name="biometric_confirm_enable_subtitle">Verifica tu huella para activar el bloqueo</string>
+    <string name="biometric_confirm_disable_subtitle">Verifica tu huella para desactivar el bloqueo</string>
+    <string name="action_unlock_biometric">Desbloquear con huella</string>
+    <string name="profile_biometric_lock_title">Bloqueo con huella digital</string>
+    <string name="profile_biometric_lock_summary">Pedir huella al abrir la app o volver de segundo plano</string>
+    <string name="biometric_not_available">Este dispositivo no tiene huella o bloqueo de pantalla configurado</string>
+    <string name="biometric_locked_message">iMoodle está bloqueado</string>
+    <string name="profile_biometric_status_enabled">Activado</string>
+    <string name="profile_biometric_status_disabled">Desactivado</string>
+
     <!-- Logo -->
     <string name="logo_i">i</string>
     <string name="logo_moodle">Moodle</string>
@@ -293,4 +306,76 @@
     <!-- ================================================ -->
     <string name="web_auth_error">No se pudo renovar la sesión con Moodle. Vuelve a intentarlo.</string>
     <string name="web_auth_retry">Reintentar</string>
+
+    <!-- ================================================ -->
+    <!-- CUESTIONARIOS                                    -->
+    <!-- ================================================ -->
+    <string name="title_quiz">Cuestionario</string>
+    <string name="title_quiz_attempt">Realizando cuestionario</string>
+    <string name="title_quiz_review">Revisión del cuestionario</string>
+
+    <string name="quiz_info_title">Información</string>
+    <string name="quiz_access_title">Acceso</string>
+    <string name="quiz_feedback_title">Comentario del cuestionario</string>
+    <string name="quiz_attempts_title">Tus intentos</string>
+    <string name="quiz_no_attempts">Todavía no has realizado ningún intento.</string>
+
+    <string name="quiz_start_attempt">Empezar intento</string>
+    <string name="quiz_continue_attempt">Continuar intento</string>
+    <string name="quiz_submit_attempt">Entregar cuestionario</string>
+    <string name="quiz_next_page">Siguiente</string>
+    <string name="quiz_previous_page">Anterior</string>
+    <string name="quiz_save_answers">Guardar</string>
+    <string name="quiz_review_attempt">Ver revisión</string>
+    <string name="quiz_review_grade">Nota: %1$s</string>
+    <string name="action_leave">Salir</string>
+    <string name="quiz_open_in_moodle">Abrir en Moodle</string>
+    <string name="quiz_retry_in_moodle">Continuar en Moodle</string>
+
+    <string name="quiz_best_grade">Mejor nota: %1$s</string>
+    <string name="quiz_grade_pending">Sin calificar</string>
+    <string name="quiz_grade_over">%1$s / %2$s</string>
+    <string name="quiz_attempt_number">Intento %1$d</string>
+    <string name="quiz_attempt_state_inprogress">En curso</string>
+    <string name="quiz_attempt_state_overdue">Tiempo agotado</string>
+    <string name="quiz_attempt_state_finished">Entregado</string>
+    <string name="quiz_attempt_state_abandoned">Abandonado</string>
+    <string name="quiz_attempt_state_unknown">Sin estado</string>
+
+    <string name="quiz_unlimited_attempts">Intentos ilimitados</string>
+    <string name="quiz_attempts_allowed">%1$d intentos permitidos</string>
+    <string name="quiz_no_time_limit">Sin límite de tiempo</string>
+    <string name="quiz_time_limit">Tiempo límite: %1$s</string>
+    <string name="quiz_no_date">Sin fecha</string>
+    <string name="quiz_open_date">Apertura: %1$s</string>
+    <string name="quiz_close_date">Cierre: %1$s</string>
+    <string name="quiz_remaining_time">Tiempo restante: %1$s</string>
+    <string name="quiz_page_indicator">Página %1$d de %2$d</string>
+
+    <string name="quiz_password_title">Contraseña del cuestionario</string>
+    <string name="quiz_password_message">Este cuestionario está protegido. Escribe la contraseña que te ha facilitado el profesorado.</string>
+    <string name="quiz_password_hint">Contraseña</string>
+
+    <string name="quiz_confirm_submit_title">Entregar cuestionario</string>
+    <string name="quiz_confirm_submit_message">Una vez entregado no podrás cambiar tus respuestas. ¿Quieres entregarlo ahora?</string>
+    <string name="quiz_confirm_leave_title">Salir del intento</string>
+    <string name="quiz_confirm_leave_message">Tus respuestas se han guardado. Puedes continuar el intento más tarde desde la pantalla del cuestionario.</string>
+
+    <string name="quiz_unsupported_title">Este cuestionario necesita Moodle</string>
+    <string name="quiz_unsupported_message">Algunas preguntas de este intento (%1$s) no se pueden responder desde la app. Puedes continuar en Moodle sin perder lo que ya has respondido.</string>
+    <string name="quiz_behaviour_unsupported">Este cuestionario usa un comportamiento de preguntas que la app no puede reproducir. Puedes realizarlo en Moodle.</string>
+    <string name="quiz_access_blocked">Moodle no permite empezar el intento ahora: %1$s</string>
+    <string name="quiz_access_rules">%1$s</string>
+
+    <string name="quiz_autosaved">Respuestas guardadas</string>
+    <string name="quiz_submitted">Cuestionario entregado</string>
+    <string name="quiz_time_up">Se ha agotado el tiempo y el intento se ha entregado</string>
+
+    <string name="error_quiz_load">No se pudo cargar el cuestionario</string>
+    <string name="error_quiz_attempt_load">No se pudo cargar la página del intento</string>
+    <string name="error_quiz_start">No se pudo empezar el intento</string>
+    <string name="error_quiz_save">No se pudieron guardar las respuestas</string>
+    <string name="error_quiz_submit">No se pudo entregar el cuestionario</string>
+    <string name="error_quiz_review">No se pudo cargar la revisión</string>
+    <string name="error_quiz_operation">Moodle ha rechazado la operación: %1$s</string>
 </resources>

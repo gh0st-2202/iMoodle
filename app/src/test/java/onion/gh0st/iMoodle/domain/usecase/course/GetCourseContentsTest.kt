@@ -102,16 +102,16 @@ class GetCourseContentsTest {
     }
 
     /**
-     * Los cuestionarios se tratan como módulos genéricos: no tienen
-     * pantalla propia en la app.
+     * Un módulo `quiz` debe clasificarse como [ModuleType.Quiz], no
+     * como módulo genérico.
      */
     @Test
-    fun `quiz module is classified as Other`() = runTest {
+    fun `quiz module is classified as Quiz`() = runTest {
         repo.courseContents = listOf(section(module(id = 7, modname = "quiz")))
 
         val sections = useCase(courseId = 1)
 
-        assertTrue(sections[0].modules[0] is ModuleType.Other)
+        assertTrue(sections[0].modules[0] is ModuleType.Quiz)
     }
 
     /**

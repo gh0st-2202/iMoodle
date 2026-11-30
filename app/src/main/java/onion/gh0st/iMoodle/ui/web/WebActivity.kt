@@ -14,6 +14,7 @@ import onion.gh0st.iMoodle.R
 import onion.gh0st.iMoodle.ui.common.ThemedActivity
 import onion.gh0st.iMoodle.databinding.ActivityWebBinding
 import onion.gh0st.iMoodle.ui.common.WebUrls
+import dagger.hilt.android.AndroidEntryPoint
 
 /**
  * WebView genérico para abrir enlaces externos dentro de la app.
@@ -35,6 +36,8 @@ import onion.gh0st.iMoodle.ui.common.WebUrls
  * cargar nada. La navegación dentro del WebView se limita también a
  * enlaces web seguros; los demás se bloquean.
  */
+
+@AndroidEntryPoint
 class WebActivity : ThemedActivity() {
 
     /** Binding de la vista. */

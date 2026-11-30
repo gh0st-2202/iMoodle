@@ -18,8 +18,8 @@ android {
         applicationId = "onion.gh0st.iMoodle"
         minSdk = 28
         targetSdk = 37
-        versionCode = 29
-        versionName = "2.9"
+        versionCode = 210
+        versionName = "2.10"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -60,6 +60,8 @@ dependencies {
     implementation(libs.androidx.swiperefreshlayout)
     implementation(libs.androidx.webkit)
     implementation(libs.material)
+    implementation("androidx.biometric:biometric:1.4.0-rc01")
+    implementation("androidx.lifecycle:lifecycle-process:2.8.7")
 
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)

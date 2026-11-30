@@ -9,6 +9,7 @@ import onion.gh0st.iMoodle.domain.model.auth.AuthException
 import onion.gh0st.iMoodle.domain.model.session.Provincia
 import onion.gh0st.iMoodle.domain.usecase.session.Login
 import onion.gh0st.iMoodle.domain.usecase.session.TryAutoLogin
+import onion.gh0st.iMoodle.fakes.FakeBiometricLockRepository
 import onion.gh0st.iMoodle.fakes.FakeSessionRepository
 import onion.gh0st.iMoodle.fakes.TestSessions
 import org.junit.Assert.assertEquals
@@ -51,6 +52,7 @@ class LoginViewModelTest {
     private fun createViewModel() = LoginViewModel(
         performLogin = Login(sessionRepo),
         autoLogin = TryAutoLogin(sessionRepo),
+        biometricLockRepository = FakeBiometricLockRepository(),
     )
 
     @Test

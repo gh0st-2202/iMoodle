@@ -15,6 +15,7 @@ import onion.gh0st.iMoodle.api.moodle.repository.MoodleCourseRepository
 import onion.gh0st.iMoodle.api.moodle.repository.MoodleForumRepository
 import onion.gh0st.iMoodle.api.moodle.repository.MoodleGlossaryRepository
 import onion.gh0st.iMoodle.api.moodle.repository.MoodleGradeRepository
+import onion.gh0st.iMoodle.api.moodle.repository.MoodleQuizRepository
 import onion.gh0st.iMoodle.api.moodle.repository.MoodleSubmissionCommentsRepository
 import onion.gh0st.iMoodle.api.moodle.repository.MoodleWikiRepository
 import onion.gh0st.iMoodle.api.pasen.repository.PasenScheduleRepository
@@ -22,6 +23,7 @@ import onion.gh0st.iMoodle.api.pasen.repository.PasenGradeRepository as ApiPasen
 import onion.gh0st.iMoodle.api.pasen.repository.PasenUserProfileRepository
 import onion.gh0st.iMoodle.data.auth.EncryptedCredentialsStore
 import onion.gh0st.iMoodle.data.auth.EncryptedTokenStore
+import onion.gh0st.iMoodle.data.auth.SharedPrefsBiometricLockRepository
 import onion.gh0st.iMoodle.data.files.AndroidFileDownloader
 import onion.gh0st.iMoodle.data.favourites.LocalFavouritesRepository
 import onion.gh0st.iMoodle.data.session.DefaultSessionRepository
@@ -42,8 +44,10 @@ import onion.gh0st.iMoodle.domain.repository.glossary.GlossaryRepository
 import onion.gh0st.iMoodle.domain.repository.grade.GradeRepository
 import onion.gh0st.iMoodle.domain.repository.pasen.PasenGradeRepository as DomainPasenGradeRepository
 import onion.gh0st.iMoodle.domain.repository.notification.NotificationScheduler
+import onion.gh0st.iMoodle.domain.repository.quiz.QuizRepository
 import onion.gh0st.iMoodle.domain.repository.schedule.ScheduleRepository
 import onion.gh0st.iMoodle.domain.repository.session.AuthRepository
+import onion.gh0st.iMoodle.domain.repository.session.BiometricLockRepository
 import onion.gh0st.iMoodle.domain.repository.session.CredentialsStore
 import onion.gh0st.iMoodle.domain.repository.session.SessionRepository
 import onion.gh0st.iMoodle.domain.repository.session.TokenStore
@@ -155,11 +159,24 @@ abstract class DataModule {
     abstract fun bindWikiRepository(impl: MoodleWikiRepository): WikiRepository
 
     /**
+     * Vincula el contrato [QuizRepository] con su implementación real,
+     * [MoodleQuizRepository]. Hilt inyecta esta última cada vez que se
+     * pide la interfaz.
+     */
+    @Binds @Singleton
+    abstract fun bindQuizRepository(impl: MoodleQuizRepository): QuizRepository
+
+    /**
      * Vincula el contrato [CredentialsStore] con su implementación real,
      * [EncryptedCredentialsStore]. Hilt inyecta esta última cada vez que se pide la interfaz.
      */
     @Binds @Singleton
     abstract fun bindCredentialsStore(impl: EncryptedCredentialsStore): CredentialsStore
+
+    @Binds @Singleton
+    abstract fun bindBiometricLockRepository(
+        impl: SharedPrefsBiometricLockRepository,
+    ): BiometricLockRepository
 
     /**
      * Vincula el contrato [ScheduleRepository] con su implementación real,

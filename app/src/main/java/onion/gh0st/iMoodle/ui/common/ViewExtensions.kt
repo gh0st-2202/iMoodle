@@ -1,5 +1,11 @@
 package onion.gh0st.iMoodle.ui.common
 
+import android.content.res.ColorStateList
+import onion.gh0st.iMoodle.R
+import android.graphics.Color
+import androidx.core.content.ContextCompat
+import com.google.android.material.button.MaterialButton
+
 import android.content.Context
 import android.content.res.Resources
 import android.util.TypedValue
@@ -178,5 +184,39 @@ fun Context.resolveColorAttr(attr: Int): Int {
         }
     } else {
         0
+    }
+}
+
+
+/**
+ * Aplica el estilo de botón de la app (acento / deshabilitado) a un
+ * [MaterialButton], igual que en el detalle de tareas.
+ *
+ * @param enabled Si el botón está habilitado.
+ * @param isOutlined Si es `true` se dibuja como botón contorneado.
+ */
+fun MaterialButton.applyAppButtonStyle(
+    enabled: Boolean,
+    isOutlined: Boolean = false,
+) {
+    isEnabled = enabled
+    if (enabled) {
+        val accent = context.resolveColorAttr(R.attr.appAccent)
+        val white = ContextCompat.getColor(context, R.color.texto_boton)
+        val foregroundColor = if (isOutlined) accent else white
+        val backgroundColor = if (isOutlined) Color.TRANSPARENT else accent
+
+        backgroundTintList = ColorStateList.valueOf(backgroundColor)
+        setTextColor(foregroundColor)
+        iconTint = ColorStateList.valueOf(foregroundColor)
+        if (isOutlined) strokeColor = ColorStateList.valueOf(accent)
+    } else {
+        val disabledBackground = ContextCompat.getColor(context, R.color.boton_deshabilitado)
+        val disabledForeground = ContextCompat.getColor(context, R.color.texto_secundario)
+
+        backgroundTintList = ColorStateList.valueOf(disabledBackground)
+        setTextColor(disabledForeground)
+        iconTint = ColorStateList.valueOf(disabledForeground)
+        if (isOutlined) strokeColor = ColorStateList.valueOf(disabledBackground)
     }
 }

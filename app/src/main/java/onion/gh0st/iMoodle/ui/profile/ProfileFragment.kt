@@ -4,6 +4,13 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import androidx.core.view.isVisible
+import androidx.biometric.AuthenticationRequest
+import androidx.biometric.AuthenticationRequest.Biometric.Fallback
+import androidx.biometric.AuthenticationRequest.Companion.biometricRequest
+import androidx.biometric.AuthenticationResult
+import androidx.biometric.AuthenticationResultCallback
+import androidx.biometric.BiometricManager
+import androidx.biometric.registerForAuthenticationResult
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
@@ -19,6 +26,8 @@ import onion.gh0st.iMoodle.core.ThemePreferences
 import onion.gh0st.iMoodle.databinding.FragmentProfileBinding
 import onion.gh0st.iMoodle.domain.model.session.User
 import onion.gh0st.iMoodle.ui.common.ThemePalette
+import onion.gh0st.iMoodle.ui.common.ThemedActivity
+import onion.gh0st.iMoodle.ui.common.showCustomToast
 import onion.gh0st.iMoodle.ui.common.applySystemBarsInsets
 import onion.gh0st.iMoodle.ui.main.MainActivity
 import onion.gh0st.iMoodle.ui.login.LoginActivity
@@ -49,6 +58,30 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
     /** ViewModel de la pantalla. */
     private val viewModel: ProfileViewModel by viewModels()
 
+    private var _binding: FragmentProfileBinding? = null
+    private var pendingBiometricToggle: Boolean? = null
+
+    private val biometricToggleLauncher = registerForAuthenticationResult(
+        resultCallback = object : AuthenticationResultCallback {
+            override fun onAuthResult(result: AuthenticationResult) {
+                (activity as? ThemedActivity)?.appLockManager?.onInternalAuthFinished()
+                val targetState = pendingBiometricToggle ?: return
+                pendingBiometricToggle = null
+                when (result) {
+                    is AuthenticationResult.Success -> {
+                        viewModel.setBiometricLockEnabled(targetState)
+                    }
+                    is AuthenticationResult.Error,
+                    is AuthenticationResult.CustomFallbackSelected -> {
+                        syncBiometricUi(viewModel.isBiometricLockEnabled.value)
+                    }
+                }
+            }
+
+            override fun onAuthAttemptFailed() = Unit
+        }
+    )
+
     /**
      * Ciclo de vida de la vista.
      *
@@ -59,8 +92,21 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
      * @param view Vista raíz.
      * @param savedInstanceState Estado previo.
      */
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState?.containsKey(KEY_PENDING_TOGGLE) == true) {
+            pendingBiometricToggle = savedInstanceState.getBoolean(KEY_PENDING_TOGGLE)
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        pendingBiometricToggle?.let { outState.putBoolean(KEY_PENDING_TOGGLE, it) }
+    }
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val binding = FragmentProfileBinding.bind(view)
+        _binding = binding
         applyToolbarTopInsetSynchronously(binding)
         binding.appBarProfile.applySystemBarsInsets()
         binding.swipeRefreshProfile.setOnRefreshListener { viewModel.refresh() }
@@ -68,6 +114,12 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
         observeEvents()
         setupLogoutButton(binding)
         setupThemeButton(binding)
+        setupBiometricSwitch(binding)
+    }
+
+    override fun onDestroyView() {
+        _binding = null
+        super.onDestroyView()
     }
 
     /**
@@ -319,6 +371,73 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
         binding.txtProfileTheme.setOnClickListener { openDialog() }
     }
 
+    private fun setupBiometricSwitch(binding: FragmentProfileBinding) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.isBiometricLockEnabled.collect { enabled ->
+                    syncBiometricUi(enabled)
+                }
+            }
+        }
+
+        // Pulsar en cualquier punto de la tarjeta acciona el interruptor
+        binding.cardBiometric.setOnClickListener {
+            binding.switchBiometricLock.performClick()
+        }
+
+        binding.switchBiometricLock.setOnCheckedChangeListener { _, isChecked ->
+            if (isChecked == viewModel.isBiometricLockEnabled.value) return@setOnCheckedChangeListener
+
+            val canAuth = BiometricManager.from(requireContext()).canAuthenticate(
+                BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                    BiometricManager.Authenticators.DEVICE_CREDENTIAL,
+            )
+
+            if (canAuth != BiometricManager.BIOMETRIC_SUCCESS) {
+                syncBiometricUi(false)
+                showCustomToast(R.string.biometric_not_available)
+                return@setOnCheckedChangeListener
+            }
+
+            pendingBiometricToggle = isChecked
+            val subtitleRes = if (isChecked) {
+                R.string.biometric_confirm_enable_subtitle
+            } else {
+                R.string.biometric_confirm_disable_subtitle
+            }
+
+            val request = biometricRequest(
+                title = getString(R.string.biometric_prompt_title),
+                authFallbacks = arrayOf(Fallback.DeviceCredential),
+            ) {
+                setSubtitle(getString(subtitleRes))
+                setMinStrength(AuthenticationRequest.Biometric.Strength.Class3())
+            }
+            (activity as? ThemedActivity)?.appLockManager?.onInternalAuthStarted()
+            biometricToggleLauncher.launch(request)
+        }
+    }
+
+    private fun syncBiometricUi(enabled: Boolean) {
+        val binding = _binding ?: return
+        if (binding.switchBiometricLock.isChecked != enabled) {
+            binding.switchBiometricLock.isChecked = enabled
+        }
+        binding.txtBiometricStatus.setText(
+            if (enabled) R.string.profile_biometric_status_enabled
+            else R.string.profile_biometric_status_disabled
+        )
+        val statusColor = if (enabled) {
+            com.google.android.material.color.MaterialColors.getColor(
+                binding.txtBiometricStatus,
+                R.attr.appAccent,
+            )
+        } else {
+            androidx.core.content.ContextCompat.getColor(requireContext(), R.color.texto_secundario)
+        }
+        binding.txtBiometricStatus.setTextColor(statusColor)
+    }
+
     /**
      * Pinta el nombre de la paleta actualmente seleccionada.
      *
@@ -328,5 +447,9 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
         val currentId = ThemePreferences.getPaletteId(requireContext())
         val palette = ThemePalette.fromId(currentId)
         binding.txtProfileTheme.text = getString(palette.displayNameRes)
+    }
+
+    private companion object {
+        const val KEY_PENDING_TOGGLE = "pending_biometric_toggle"
     }
 }

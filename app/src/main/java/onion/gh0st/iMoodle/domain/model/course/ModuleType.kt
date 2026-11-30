@@ -29,8 +29,9 @@ package onion.gh0st.iMoodle.domain.model.course
  * - **`Url`**: enlace externo a un sitio web.
  * - **`Page`**: página de contenido (apunte) en HTML.
  * - **`Book`**: libro con capítulos en HTML.
+ * - **`Quiz`**: cuestionario con intentos y revisión.
  * - **`Label`**: etiqueta de contenido inline (no navegable).
- * - **`Other`**: cualquier otro tipo (lesson, choice, quiz…), que se
+ * - **`Other`**: cualquier otro tipo (lesson, choice…), que se
  *   muestra con una pantalla genérica.
  *
  * ## Quién lo usa
@@ -125,6 +126,19 @@ sealed interface ModuleType {
     data class Book(override val module: CourseModule) : ModuleType
 
     /**
+     * Cuestionario (`modname = "quiz"`).
+     *
+     * La app muestra el detalle, permite realizar el intento con las
+     * preguntas que Moodle renderiza y consultar la revisión. Si el
+     * cuestionario usa un comportamiento o un tipo de pregunta que la
+     * app no puede reproducir, se ofrece abrirlo en el WebView
+     * autenticado de Moodle.
+     *
+     * @property module Módulo original.
+     */
+    data class Quiz(override val module: CourseModule) : ModuleType
+
+    /**
      * Paquete SCORM (`modname = "scorm"`).
      *
      * Se abre en Moodle dentro de la app.
@@ -179,6 +193,7 @@ sealed interface ModuleType {
         is Url -> copy(module = module)
         is Page -> copy(module = module)
         is Book -> copy(module = module)
+        is Quiz -> copy(module = module)
         is Scorm -> copy(module = module)
         is Label -> copy(module = module)
         is Other -> copy(module = module)
@@ -213,9 +228,7 @@ sealed interface ModuleType {
             "url" -> Url(module)
             "page" -> Page(module)
             "book" -> Book(module)
-            // Los cuestionarios se muestran como módulo genérico: la
-            // realización de intentos no está integrada en la app.
-            "quiz" -> Other(module)
+            "quiz" -> Quiz(module)
             "scorm" -> Scorm(module)
             "label" -> Label(module, module.description.orEmpty())
             else -> Other(module)

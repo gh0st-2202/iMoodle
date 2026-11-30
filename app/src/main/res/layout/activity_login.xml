@@ -184,6 +184,20 @@
         android:layout_marginTop="32dp"
         android:stateListAnimator="@null" />
 
+    <!-- Botón reintentar huella (visible solo si el auto-login está pendiente de biometría) -->
+    <androidx.appcompat.widget.AppCompatButton
+        android:id="@+id/btn_biometric"
+        android:layout_width="match_parent"
+        android:layout_height="60dp"
+        android:text="@string/action_unlock_biometric"
+        android:textColor="@color/texto_boton"
+        android:textStyle="bold"
+        android:textSize="16sp"
+        android:background="@drawable/bg_button"
+        android:layout_marginTop="16dp"
+        android:visibility="gone"
+        android:stateListAnimator="@null" />
+
     <!-- Spacer para empujar la versión hacia abajo -->
     <Space
         android:layout_width="match_parent"

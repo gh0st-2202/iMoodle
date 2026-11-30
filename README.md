@@ -4,7 +4,7 @@
 
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.x-blueviolet?logo=kotlin)](https://kotlinlang.org)
 [![Android](https://img.shields.io/badge/Android-API%2028%2B-green?logo=android)](https://developer.android.com)
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-2.9-blue)](./app/build.gradle.kts)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-2.10-blue)](./app/build.gradle.kts)
 [![Estado](https://img.shields.io/badge/estado-funcional-brightgreen)]()
 
 ---
@@ -41,7 +41,7 @@ Una sola sesión de la Junta de Andalucía (IdEA / CAS) autentica contra ambos s
 - 📅 Agenda de los próximos 30 días con eventos del calendario.
 - 📤 **Entrega de tareas**: texto en línea y archivos del teléfono, conservando o quitando los ya entregados, con confirmación antes de sustituir una entrega y opción de borrarla. Si Moodle rechaza la entrega (por ejemplo, plazo cerrado) se muestra el motivo.
 - 💭 **Comentarios de la entrega**: lee, escribe y borra tus comentarios en el hilo de la tarea.
-- 🧩 **Cuestionarios**: se muestran como un módulo genérico (nombre y descripción), igual que una lección o una consulta. No hay pantalla propia ni realización de intentos dentro de la app.
+- 🧩 **Cuestionarios**: detalle con fechas, tiempo límite, mejor nota, retroalimentación y reglas de acceso; intentos nativos página a página con autoguardado y temporizador; revisión de los intentos entregados. Si el cuestionario usa un comportamiento o un tipo de pregunta que la app no puede reproducir, se avisa y se ofrece continuar en el WebView autenticado de Moodle.
 - 🔗 **Enlaces de Moodle, dentro de la app**: los enlaces de descripciones, páginas, libros, wikis, foros, glosarios y tareas se abren en un WebView integrado con la sesión ya iniciada. Los enlaces externos se abren en otro WebView y el botón de la toolbar permite abrirlos en el navegador del sistema previa confirmación. Los enlaces que el usuario pulsa dentro de Moodle o de un SCORM (`target="_blank"` incluido) se abren también en ese WebView genérico; al pulsar Atrás se vuelve al punto exacto del contenido. Las redirecciones automáticas a otros hosts siguen bloqueándose.
 - 🎬 **SCORM**: se abre en el WebView autenticado de Moodle y entra directamente en el paquete. La cabecera y el interruptor del índice se ocultan para dejar más espacio al contenido, sin borrar elementos del DOM (los scripts del reproductor los necesitan).
 
@@ -63,22 +63,24 @@ Una sola sesión de la Junta de Andalucía (IdEA / CAS) autentica contra ambos s
 - 🌓 **Tema claro/oscuro** (Material Components DayNight) con **10 paletas de color** seleccionables en Perfil: Verde, Azul, Morado, Naranja, Rojo, Teal, Rosa, Índigo, Ámbar y Cian. El cambio es instantáneo, sin parpadeo y conserva la pestaña activa.
 - 🖼️ **Icono del launcher por tema**: el color del icono en el escritorio sigue la paleta elegida. En Ajustes › Información de la app se muestra siempre un icono neutro en blanco y negro, porque Android no permite cambiar la identidad global del paquete en tiempo de ejecución.
 - 🔔 **Avisos con Snackbar**: los mensajes ya no son `Toast` del sistema, sino tarjetas con el logo y el color de acento de la paleta activa. Se muestran dentro de la pantalla y respetan el tema.
+- 🔐 **Bloqueo con huella digital**: protege toda la app al abrir o volver de segundo plano (con un margen de 5 segundos para acciones rápidas). Se activa/desactiva desde Perfil con confirmación biométrica y se desactiva automáticamente al cerrar sesión. La pantalla de bloqueo reutiliza el fondo de login, las tarjetas de 16dp y el botón de la app, y respeta las 10 paletas.
 
 ---
 
-## 🆕 Novedades de la 2.9
+## 🆕 Novedades de la 2.10
 
-La versión **2.9** termina de integrar Moodle en la app: los enlaces y los paquetes SCORM dejan de abrirse en el navegador y los cuestionarios se muestran como módulo genérico. Es la versión `2.9` (`versionCode 29`).
+La versión **2.10** termina de integrar Moodle en la app: los enlaces y los paquetes SCORM dejan de abrirse en el navegador y los cuestionarios tienen pantalla propia. Es la versión `2.10` (`versionCode 210`).
 
-- 🧩 **Cuestionarios como módulo genérico**: se probó una integración con las funciones oficiales `mod_quiz_*` (detalle, nota, feedback y revisión nativos; intento en el WebView), pero se descartó: los cuestionarios pasan a comportarse como cualquier otro módulo sin pantalla propia. Se muestran nombre y descripción con el icono de módulo no navegable, igual que `lesson` o `choice`.
+- 🧩 **Cuestionarios nativos**: detalle con fechas, tiempo límite, mejor nota, retroalimentación y reglas de acceso; inicio y continuación de intentos, autoguardado, temporizador y revisión. El HTML de cada página lo renderiza Moodle y la app recoge sus campos (`:sequencecheck`, respuestas…) para enviarlos por la API. Los comportamientos interactivos y los tipos de pregunta que dependen de JavaScript propio se derivan al WebView autenticado de Moodle.
 - 🔗 **Enrutado central de enlaces**: las URLs del host de Moodle se abren en un WebView **autenticado** dentro de la app; las demás, en un WebView genérico. Solo se aceptan `http`/`https`; `mailto:` y `tel:` siguen delegándose al sistema. Si se pulsa un enlace externo dentro de Moodle o de un SCORM, se abre el WebView genérico encima (con `target="_blank"` incluido) y Atrás vuelve al punto exacto; las redirecciones automáticas no sacan de la página.
 - 🌐 **Toolbar integrada**: el WebView de Moodle ya no muestra la URL en el subtítulo, para que parezca una pantalla más de la app. El WebView de enlaces externos sí la muestra y ofrece un botón para abrir en el navegador, con confirmación previa.
 - 🎬 **SCORM sin salir de la app**: al abrir un paquete se pulsa automáticamente el botón «Entrar» del formulario `view.php` de Moodle (una sola vez por pantalla, para no crear un bucle al volver atrás). El reproductor se limpia con CSS —no borrando elementos— para no romper los scripts que dimensionan el `iframe`. Se retiró el selector alternativo por `action` del formulario porque no estaba terminado.
 - ⚡ **Sesión web precargada**: al entrar en la app se renuevan las cookies web en segundo plano y se reutilizan durante 15 minutos. Si Moodle redirige al login, se fuerza un único reintento antes de mostrar un error con botón de reintento: no aparece la pantalla de acceso de Moodle.
 - 🔁 **Rotación sin recarga**: girar el móvil ya no recarga el WebView; los márgenes laterales respetan la zona del *notch*.
+- 🔐 **Bloqueo con huella digital**: protege toda la app al abrir o volver de segundo plano, configurable en Perfil con confirmación biométrica y desactivación automática al cerrar sesión.
 - 🌓 **Modo claro/oscuro del WebView**: se usa el oscurecimiento algorítmico de `androidx.webkit` cuando está disponible. El contenido del SCORM conserva sus colores originales: se descartó inyectar la paleta de la app en el paquete.
 
-> La 2.9 compila, pasa los 391 tests unitarios y Lint (0 errores / 55 avisos), genera el APK y **funciona verificada en dispositivo real** (enlaces, entrada directa al SCORM y sesión web sin pantalla de login). Tras la verificación se retiraron las piezas no terminadas: el intento nativo del quiz, el selector alternativo del formulario SCORM y, finalmente, la integración de cuestionarios, que ahora se abren como módulo genérico. El enrutado de enlaces externos pulsados dentro del WebView está pendiente de una comprobación rápida en dispositivo.
+> La 2.10 compila, pasa los 419 tests unitarios y Lint (0 errores), genera el APK y **funciona verificada en dispositivo real** (enlaces, entrada directa al SCORM y sesión web sin pantalla de login). El intento nativo de los cuestionarios se apoya en el HTML de Moodle y deriva a su WebView los tipos que no puede reproducir. El enrutado de enlaces externos pulsados dentro del WebView está pendiente de una comprobación rápida en dispositivo.
 
 ## 🆕 Novedades de la 2.8
 
@@ -211,6 +213,7 @@ La app maneja datos sensibles, así que conviene explicar cómo se tratan:
 - **Credenciales de la Junta**: se guardan **cifradas** en el dispositivo con **AES-256-GCM**, con una clave que vive dentro del **Android Keystore** y nunca sale de él (`KeystoreCipher`). Se borran al hacer logout o si la Junta las rechaza (un error 5xx de la Junta **no** cuenta como rechazo).
 - **Tokens de Moodle**: se guardan cifrados del mismo modo. Son revocables y de corta duración. Al subir archivos, el token viaja en el cuerpo de la petición, nunca en la URL; al cargar el avatar, solo se añade si la imagen está alojada en el propio servidor de Moodle, nunca en un CDN externo.
 - **Cachés de horario, perfil y calificaciones**: se indexan por `username` de la Junta, en `SharedPreferences`. No contienen credenciales, pero sí datos personales (centro, fecha de nacimiento, notas…), por eso **se borran al cerrar sesión**. La preferencia de tema y el icono pendiente se guardan en un fichero aparte (`app_settings`) y no contienen datos personales.
+- **Bloqueo biométrico**: la preferencia se guarda en `imoodle_biometric_prefs` (SharedPrefs) y se desactiva al hacer logout. La app puede arrancar ya bloqueada si la huella estaba activa. El diálogo de confirmación del perfil no dispara un bloqueo falso aunque se tarde más de 5 segundos en autenticar.
 - **Cursos favoritos**: se guardan **solo en el dispositivo** (`SharedPreferences`), sin enviar datos a ningún servidor externo.
 - **Datos de cursos, tareas y calendario**: se guardan en Room y se borran al hacer logout.
 - **Actualizaciones**: el APK descargado se guarda temporalmente en `cache/updates/` y se instala mediante `FileProvider` + el instalador nativo de Android. Solo se descarga si la URL pertenece a las *releases* del repositorio oficial de GitHub del proyecto, y Android rechaza instalar un APK firmado con otra clave.
