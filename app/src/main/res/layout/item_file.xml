@@ -12,13 +12,13 @@
     android:paddingHorizontal="20dp"
     android:paddingVertical="12dp">
 
-    <!-- 🛠️ Icono del archivo → ahora es la flecha de descarga -->
+    <!-- Icono del archivo → se abre en el WebView o con una app externa -->
     <ImageView
         android:id="@+id/img_file_icon"
         android:layout_width="32dp"
         android:layout_height="32dp"
         android:contentDescription="@null"
-        android:src="@drawable/ic_arrow_download"
+        android:src="@drawable/ic_file_open"
         app:tint="?attr/appAccent" />
 
     <LinearLayout

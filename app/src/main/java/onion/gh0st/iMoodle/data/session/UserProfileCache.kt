@@ -6,7 +6,10 @@ import androidx.core.content.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import onion.gh0st.iMoodle.core.FileNames
 import org.json.JSONObject
+import java.io.File
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -43,18 +46,19 @@ import javax.inject.Singleton
  *
  * ## Qué NO guarda
  *
- * **No guarda el `User` completo**. Solo los cuatro campos que aporta
- * Pasen:
+ * **No guarda el `User` completo**. Solo los cuatro campos de datos
+ * personales que aporta Pasen:
  *
  * - `centerName`: nombre del centro.
  * - `birthDate`: fecha de nacimiento.
  * - `age`: edad.
  * - `gender`: sexo.
  *
- * El resto de campos del `User` (nombre, apellidos, email, avatar)
- * los aporta Moodle y se cachean en `UserCache` (en memoria). Esta
- * separación es importante: cada caché guarda lo que su proveedor
- * aporta, sin mezclar.
+ * Además, guarda aparte la **foto del alumno** en un fichero de la
+ * caché de la app. El resto de campos del `User` (nombre, apellidos,
+ * email, avatar de Moodle) los aporta Moodle y se cachean en
+ * `UserCache` (en memoria). Esta separación es importante: cada caché
+ * guarda lo que su proveedor aporta, sin mezclar.
  *
  * ## Sobre la concurrencia
  *
@@ -65,7 +69,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class UserProfileCache @Inject constructor(
-    @ApplicationContext context: Context,
+    @param:ApplicationContext private val context: Context,
 ) {
 
     /**
@@ -78,7 +82,16 @@ class UserProfileCache @Inject constructor(
         context.getSharedPreferences(PREFERENCES_FILE_NAME, Context.MODE_PRIVATE)
 
     /**
-     * Los cuatro campos de Pasen que se cachean.
+     * Directorio donde se guardan las fotos de iPasen.
+     *
+     * Vive en `cacheDir` porque son datos temporales: si Android
+     * necesita espacio puede borrarlos y se volverán a descargar.
+     */
+    private val avatarDirectory: File
+        get() = File(context.cacheDir, AVATAR_DIRECTORY)
+
+    /**
+     * Los datos de Pasen que se cachean.
      *
      * ## Por qué es una `data class` interna
      *
@@ -92,12 +105,18 @@ class UserProfileCache @Inject constructor(
      * @property birthDate Fecha de nacimiento (formato `dd/MM/yyyy`).
      * @property age Edad formateada (por ejemplo, `"21 años"`).
      * @property gender Sexo (`"Hombre"`, `"Mujer"`).
+     * @property avatarChecked `true` si ya se intentó descargar la foto
+     *   de iPasen. Permite no repetir el login cuando el alumno
+     *   sencillamente no tiene foto. Los perfiles guardados por
+     *   versiones anteriores valen `false`, así que la primera vez se
+     *   vuelve a consultar para bajar el avatar.
      */
     data class CachedProfile(
         val centerName: String,
         val birthDate: String,
         val age: String,
         val gender: String,
+        val avatarChecked: Boolean = false,
     )
 
     /**
@@ -154,6 +173,52 @@ class UserProfileCache @Inject constructor(
     }
 
     /**
+     * Devuelve la ruta del avatar cacheado de un usuario, si existe.
+     *
+     * @param username Usuario de la Junta (NIF/NIE/IdEA).
+     * @return Ruta absoluta del fichero, o `null` si no hay avatar
+     *   descargado (o el fichero desapareció).
+     */
+    suspend fun getAvatarPath(username: String): String? = withContext(Dispatchers.IO) {
+        val avatarFile = avatarFile(username)
+        avatarFile
+            .takeIf { file -> file.isFile && file.length() > 0L }
+            ?.absolutePath
+    }
+
+    /**
+     * Guarda el avatar de un usuario en la caché.
+     *
+     * La escritura es atómica: primero se vuelca a un `.part` y solo
+     * se renombra si todo ha ido bien. Así Coil nunca encuentra una
+     * imagen truncada.
+     *
+     * @param username Usuario de la Junta.
+     * @param bytes Contenido binario de la imagen.
+     * @return Ruta absoluta del fichero guardado.
+     * @throws IOException si no se puede escribir o renombrar el
+     *   fichero.
+     */
+    suspend fun putAvatar(username: String, bytes: ByteArray): String = withContext(Dispatchers.IO) {
+        if (bytes.isEmpty()) throw IOException("La foto de iPasen está vacía")
+
+        val directory = avatarDirectory.apply { mkdirs() }
+        val destination = File(directory, avatarFileName(username))
+        val partial = File(directory, "${destination.name}.part")
+        partial.delete()
+        try {
+            partial.writeBytes(bytes)
+            if (!partial.renameTo(destination)) {
+                throw IOException("No se pudo guardar la foto de iPasen")
+            }
+            destination.absolutePath
+        } catch (throwable: Throwable) {
+            partial.delete()
+            throw throwable
+        }
+    }
+
+    /**
      * Borra el perfil cacheado de un usuario concreto.
      *
      * ## Cuándo se llama
@@ -170,6 +235,7 @@ class UserProfileCache @Inject constructor(
     suspend fun clear(username: String) {
         memoryCache.remove(username)
         withContext(Dispatchers.IO) {
+            avatarFile(username).delete()
             sharedPreferences.edit {
                 remove(profilePreferenceKey(username))
                 remove(updatedAtPreferenceKey(username))
@@ -186,6 +252,7 @@ class UserProfileCache @Inject constructor(
     suspend fun clearAll() {
         memoryCache.clear()
         withContext(Dispatchers.IO) {
+            avatarDirectory.deleteRecursively()
             sharedPreferences.edit(commit = true) { clear() }
         }
     }
@@ -216,6 +283,7 @@ class UserProfileCache @Inject constructor(
                 birthDate = profileJson.getString("birthDate"),
                 age = profileJson.getString("age"),
                 gender = profileJson.getString("gender"),
+                avatarChecked = profileJson.optBoolean("avatarChecked", false),
             )
         }.getOrNull()
     }
@@ -224,13 +292,14 @@ class UserProfileCache @Inject constructor(
      * Serializa un perfil a JSON.
      *
      * @param profile Perfil a serializar.
-     * @return Cadena JSON con los cuatro campos.
+     * @return Cadena JSON con los cuatro campos y el estado del avatar.
      */
     private fun serializeProfile(profile: CachedProfile): String = JSONObject().apply {
         put("centerName", profile.centerName)
         put("birthDate", profile.birthDate)
         put("age", profile.age)
         put("gender", profile.gender)
+        put("avatarChecked", profile.avatarChecked)
     }.toString()
 
     /**
@@ -251,6 +320,26 @@ class UserProfileCache @Inject constructor(
      */
     private fun updatedAtPreferenceKey(username: String) = "updatedAt_$username"
 
+    /**
+     * Fichero de disco donde vive el avatar de un usuario.
+     *
+     * @param username Usuario de la Junta.
+     * @return El fichero (exista o no).
+     */
+    private fun avatarFile(username: String): File = File(avatarDirectory, avatarFileName(username))
+
+    /**
+     * Nombre seguro del fichero de avatar.
+     *
+     * El `username` de la Junta es un NIF/NIE, pero se sanea igualmente
+     * para no depender de que nunca traiga caracteres raros.
+     *
+     * @param username Usuario de la Junta.
+     * @return Nombre de fichero como `avatar_12345678Z`.
+     */
+    private fun avatarFileName(username: String): String =
+        "avatar_${FileNames.sanitize(username, fallback = "usuario")}"
+
     private companion object {
         /**
          * Nombre del fichero de `SharedPreferences`.
@@ -259,5 +348,8 @@ class UserProfileCache @Inject constructor(
          * sistema de ficheros, quede claro qué contiene.
          */
         const val PREFERENCES_FILE_NAME = "imoodle_user_profile_cache"
+
+        /** Subdirectorio de `cacheDir` con las fotos de iPasen. */
+        const val AVATAR_DIRECTORY = "pasen_avatars"
     }
 }

@@ -11,7 +11,7 @@ import onion.gh0st.iMoodle.domain.model.course.CourseFile
 import onion.gh0st.iMoodle.ui.common.FormatUtils
 
 /**
- * Adapter de la lista de archivos descargables.
+ * Adapter de la lista de archivos de un módulo.
  *
  * ## Qué muestra
  *
@@ -19,11 +19,12 @@ import onion.gh0st.iMoodle.ui.common.FormatUtils
  *
  * - Nombre del archivo.
  * - Tamaño formateado (`"1,5 MB"`).
- * - Icono de descarga.
+ * - Icono según el tipo: los archivos que se abren en el `WebView`
+ *   usan el icono de enlace (`ic_web`); los que se entregan a una app
+ *   externa usan el icono de archivo (`ic_file_open`).
  *
- * Al pulsar una fila, se delega en el callback `onFileClick`, que
- * normalmente muestra un diálogo de confirmación antes de lanzar la
- * descarga.
+ * Al pulsar una fila, se delega en el callback `onFileClick`, que abre
+ * el archivo por la vía que corresponda.
  *
  * ## Sobre la identidad de un archivo
  *
@@ -46,14 +47,14 @@ class CourseFilesAdapter(
     ) : RecyclerView.ViewHolder(binding.root) {
 
         /**
-         * Binde nombre, tamaño formateado, icono de descarga y click.
+         * Binde nombre, tamaño formateado, icono y click.
          *
          * @param file Archivo a mostrar.
          */
         fun bind(file: CourseFile) = with(binding) {
             txtFileName.text = file.fileName
             txtFileSize.text = FormatUtils.formatFileSize(file.fileSize)
-            imgFileIcon.setImageResource(R.drawable.ic_arrow_download)
+            imgFileIcon.setImageResource(file.listIconRes())
             root.setOnClickListener { onFileClick(file) }
         }
     }

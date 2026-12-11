@@ -178,12 +178,16 @@ class MoodleAssignmentRepository @Inject constructor(
      *
      * ## Orden de las comprobaciones
      *
-     * 1. Ya entregada: no.
-     * 2. Bloqueada por el profesor: no.
-     * 3. Moodle dice que sí: sí.
-     * 4. Segunda opinión por fechas: no antes de la apertura; no después
-     *    del cierre duro (`cutoffdate`); si no hay cierre duro, no después
-     *    de la fecha límite (`duedate`); en cualquier otro caso, sí.
+     * 1. Bloqueada por el profesor: no.
+     * 2. Moodle dice que sí: sí.
+     * 3. Segunda opinión por fechas: no antes de la apertura; no después
+     *    del cierre duro (`cutoffdate`, ampliado por una extensión
+     *    concedida al alumno); en cualquier otro caso, sí.
+     *
+     * La fecha límite (`duedate`) **no cierra la entrega**: solo marca
+     * cuándo empieza a contar como tardía. Moodle sigue permitiendo
+     * entregar después si no hay `cutoffdate` o si aún no se ha
+     * alcanzado. Por eso no se usa aquí como fecha de cierre.
      *
      * @param assignmentJson Objeto JSON de la tarea (aporta las fechas).
      * @param submissionInfo Estado de entrega ya interpretado.
@@ -203,13 +207,17 @@ class MoodleAssignmentRepository @Inject constructor(
 
         val nowEpochSeconds = System.currentTimeMillis() / 1000
         val allowFrom = assignmentJson.optLong("allowsubmissionsfromdate", 0)
-        val dueDate = assignmentJson.optLong("duedate", 0)
         val cutoffDate = assignmentJson.optLong("cutoffdate", 0)
+        val extensionDate = lastAttemptJson?.optLong("extensionduedate", 0) ?: 0L
+        val effectiveCutoff = when {
+            cutoffDate <= 0 -> 0L
+            extensionDate > cutoffDate -> extensionDate
+            else -> cutoffDate
+        }
 
         return when {
             allowFrom > 0 && nowEpochSeconds < allowFrom -> false
-            cutoffDate > 0 && nowEpochSeconds > cutoffDate -> false
-            cutoffDate == 0L && dueDate > 0 && nowEpochSeconds > dueDate -> false
+            effectiveCutoff > 0 && nowEpochSeconds > effectiveCutoff -> false
             else -> true
         }
     }
@@ -310,6 +318,7 @@ class MoodleAssignmentRepository @Inject constructor(
         fileSize = optLong("filesize", 0),
         mimeType = optString("mimetype").takeIf { mimeType -> mimeType.isNotEmpty() },
         timeModified = optLong("timemodified", 0),
+        filePath = optString("filepath").takeIf { filePath -> filePath.isNotEmpty() } ?: "/",
     )
 
     /**

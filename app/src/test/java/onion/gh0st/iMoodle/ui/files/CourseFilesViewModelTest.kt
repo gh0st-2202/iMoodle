@@ -12,8 +12,11 @@ import onion.gh0st.iMoodle.domain.model.course.CourseModule
 import onion.gh0st.iMoodle.domain.usecase.course.GetCourseContents
 import onion.gh0st.iMoodle.domain.usecase.course.GetCourseFiles
 import onion.gh0st.iMoodle.domain.usecase.file.DownloadCourseFile
+import onion.gh0st.iMoodle.domain.usecase.file.OpenCourseFileExternally
 import onion.gh0st.iMoodle.domain.usecase.session.ObserveSession
+import onion.gh0st.iMoodle.fakes.FakeCourseFileCache
 import onion.gh0st.iMoodle.fakes.FakeCourseRepository
+import onion.gh0st.iMoodle.fakes.FakeExternalFileOpener
 import onion.gh0st.iMoodle.fakes.FakeFileDownloader
 import onion.gh0st.iMoodle.fakes.FakeSessionRepository
 import onion.gh0st.iMoodle.fakes.TestSessions
@@ -33,15 +36,14 @@ class CourseFilesViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val fakeRepo = FakeCourseRepository()
+    private val fileCache = FakeCourseFileCache()
+    private val fileOpener = FakeExternalFileOpener()
     private val sessionRepo = FakeSessionRepository(TestSessions.active())
-    private val observeSession = ObserveSession(sessionRepo)
     private val fileDownloader = FakeFileDownloader()
 
     private fun createViewModel(
         courseId: Int = 1,
         moduleId: Int = 100,
-        session: ObserveSession = observeSession,
-        downloader: FakeFileDownloader = fileDownloader,
     ): CourseFilesViewModel {
         val savedState = SavedStateHandle(
             mapOf(
@@ -52,7 +54,11 @@ class CourseFilesViewModelTest {
         return CourseFilesViewModel(
             savedStateHandle = savedState,
             getCourseFiles = GetCourseFiles(GetCourseContents(fakeRepo)),
-            downloadCourseFile = DownloadCourseFile(session, downloader),
+            openCourseFileExternally = OpenCourseFileExternally(fileCache, fileOpener),
+            downloadCourseFile = DownloadCourseFile(
+                observeSession = ObserveSession(sessionRepo),
+                fileDownloader = fileDownloader,
+            ),
         )
     }
 
@@ -106,38 +112,48 @@ class CourseFilesViewModelTest {
     }
 
     @Test
-    fun `download emits started event and delegates to the downloader`() = runTest {
-        fakeRepo.courseContents = listOf(
-            section(id = 1, name = "Tema 1", module(id = 100, files = listOf(file("a.pdf")))),
-        )
+    fun `open externally downloads and opens the file`() = runTest {
         val vm = createViewModel()
-        val file = vm.state.value.files.first()
+        val file = file("apuntes.pdf")
+
+        vm.events.test {
+            vm.openFileExternally(file)
+            assertEquals(CourseFilesUiEvent.OpeningFile("apuntes.pdf"), awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        assertEquals(1, fileCache.downloadCalls)
+        assertEquals(1, fileOpener.openCalls)
+        assertEquals(file, fileCache.lastFile)
+    }
+
+    @Test
+    fun `open externally without compatible app emits specific error`() = runTest {
+        fileOpener.canOpen = false
+        val vm = createViewModel()
+
+        vm.events.test {
+            vm.openFileExternally(file("apuntes.pdf"))
+            assertEquals(CourseFilesUiEvent.OpeningFile("apuntes.pdf"), awaitItem())
+            val event = awaitItem() as CourseFilesUiEvent.ShowError
+            assertEquals(R.string.toast_no_app_to_open, event.messageResId)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `download file enqueues it in the system downloader`() = runTest {
+        val vm = createViewModel()
+        val file = file("apuntes.pdf")
 
         vm.events.test {
             vm.downloadFile(file)
-            assertEquals(CourseFilesUiEvent.DownloadStarted("a.pdf"), awaitItem())
+            assertEquals(CourseFilesUiEvent.DownloadingFile("apuntes.pdf"), awaitItem())
             cancelAndIgnoreRemainingEvents()
         }
 
         assertEquals(1, fileDownloader.downloadCalls)
         assertEquals(file, fileDownloader.lastFile)
-    }
-
-    @Test
-    fun `download without session fails without touching the downloader`() = runTest {
-        fakeRepo.courseContents = listOf(
-            section(id = 1, name = "Tema 1", module(id = 100, files = listOf(file("a.pdf")))),
-        )
-        val vm = createViewModel(session = ObserveSession(FakeSessionRepository()))
-        val file = vm.state.value.files.first()
-
-        vm.events.test {
-            vm.downloadFile(file)
-            assertEquals(CourseFilesUiEvent.DownloadFailed, awaitItem())
-            cancelAndIgnoreRemainingEvents()
-        }
-
-        assertEquals(0, fileDownloader.downloadCalls)
     }
 
     private fun section(id: Int, name: String, vararg modules: CourseModule) =

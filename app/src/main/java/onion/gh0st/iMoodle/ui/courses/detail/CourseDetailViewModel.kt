@@ -13,14 +13,20 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import onion.gh0st.iMoodle.core.Logging
 import onion.gh0st.iMoodle.core.runCatchingCancellable
+import onion.gh0st.iMoodle.domain.model.course.CourseArchive
+import onion.gh0st.iMoodle.domain.model.course.CourseExportException
+import onion.gh0st.iMoodle.domain.model.course.CourseExportProgress
 import onion.gh0st.iMoodle.domain.model.course.CourseFile
+import onion.gh0st.iMoodle.domain.model.course.CourseFileOpenException
 import onion.gh0st.iMoodle.domain.model.course.CourseModule
 import onion.gh0st.iMoodle.domain.model.course.CourseSection
 import onion.gh0st.iMoodle.domain.model.course.ModuleType
+import onion.gh0st.iMoodle.domain.usecase.course.ExportCourse
 import onion.gh0st.iMoodle.domain.usecase.course.GetCourseContents
 import onion.gh0st.iMoodle.domain.usecase.course.GetUrlExternalUrl
 import onion.gh0st.iMoodle.domain.usecase.course.ManageModuleCompletion
 import onion.gh0st.iMoodle.domain.usecase.file.DownloadCourseFile
+import onion.gh0st.iMoodle.domain.usecase.file.OpenCourseFileExternally
 import onion.gh0st.iMoodle.ui.common.FragmentArgs
 import javax.inject.Inject
 
@@ -36,12 +42,18 @@ import javax.inject.Inject
  *   no hay filtro (se muestran todas).
  * @property items Lista de items ya mapeados para el adapter
  *   (cabeceras de sección + módulos + etiquetas).
+ * @property exportProgress Progreso de la exportación en curso, o
+ *   `null` si no se está exportando.
+ * @property exportedArchive ZIP ya generado pendiente de guardar, o
+ *   `null` si no hay ninguno.
  */
 data class CourseDetailUiState(
     val isLoading: Boolean = true,
     val sections: List<String> = emptyList(),
     val selectedSection: String? = null,
     val items: List<CourseDetailItem> = emptyList(),
+    val exportProgress: CourseExportProgress? = null,
+    val exportedArchive: CourseArchive? = null,
 )
 
 /**
@@ -55,21 +67,41 @@ sealed interface CourseDetailUiEvent {
     /** No se pudieron cargar los contenidos del curso (sin red, error del servidor…). */
     data object LoadFailed : CourseDetailUiEvent
 
-    /**
-     * La descarga de un archivo se ha encolado correctamente.
-     *
-     * @property fileName Nombre del archivo, para el aviso al usuario.
-     */
-    data class DownloadStarted(val fileName: String) : CourseDetailUiEvent
-
-    /** No se pudo encolar la descarga (sin sesión o error del sistema). */
-    data object DownloadFailed : CourseDetailUiEvent
-
     /** La finalización de una actividad se ha actualizado en Moodle. */
     data object CompletionUpdated : CourseDetailUiEvent
 
     /** No se pudo actualizar la finalización de una actividad. */
     data object CompletionFailed : CourseDetailUiEvent
+
+    /** El curso no tiene ningún archivo exportable. */
+    data object ExportNoFiles : CourseDetailUiEvent
+
+    /** No se pudo completar la exportación del curso. */
+    data object ExportFailed : CourseDetailUiEvent
+
+    /**
+     * Se está preparando un archivo para abrirlo con otra app.
+     *
+     * @property fileName Nombre del archivo, para el aviso al usuario.
+     */
+    data class OpeningFile(val fileName: String) : CourseDetailUiEvent
+
+    /**
+     * La descarga de un archivo se ha encolado en el gestor del
+     * sistema.
+     *
+     * @property fileName Nombre del archivo, para el aviso al usuario.
+     */
+    data class DownloadingFile(val fileName: String) : CourseDetailUiEvent
+
+    /** No se pudo descargar el archivo que se iba a abrir fuera. */
+    data object OpenFileFailed : CourseDetailUiEvent
+
+    /** No se pudo encolar la descarga del archivo. */
+    data object DownloadFailed : CourseDetailUiEvent
+
+    /** El dispositivo no tiene ninguna app para este tipo de archivo. */
+    data object NoAppToOpen : CourseDetailUiEvent
 }
 
 /**
@@ -91,10 +123,16 @@ sealed interface CourseDetailUiEvent {
  *
  * ## Dependencias
  *
- * Solo depende de dos casos de uso:
+ * Solo depende de casos de uso:
  *
  * - `GetCourseContents`: para cargar el curso completo.
  * - `GetUrlExternalUrl`: para resolver URLs externas.
+ * - `ManageModuleCompletion`: para marcar actividades completadas.
+ * - `ExportCourse`: para exportar el curso a un ZIP.
+ * - `OpenCourseFileExternally`: para descargar y abrir fuera los
+ *   archivos que el WebView no puede renderizar.
+ * - `DownloadCourseFile`: para guardar un archivo en el
+ *   almacenamiento del dispositivo.
  *
  * No depende de repositorios ni de infraestructura. Eso facilita
  * los tests y mantiene el ViewModel limpio.
@@ -111,17 +149,23 @@ sealed interface CourseDetailUiEvent {
  * @param getCourseContents Caso de uso para cargar secciones y
  *   módulos.
  * @param getUrlExternalUrl Caso de uso para resolver URLs externas.
- * @param downloadCourseFile Caso de uso para descargar un archivo.
  * @param manageModuleCompletion Caso de uso para la finalización de
  *   actividades.
+ * @param exportCourse Caso de uso para exportar el curso a un ZIP.
+ * @param openCourseFileExternally Caso de uso para descargar y abrir
+ *   fuera los archivos que el WebView no puede renderizar.
+ * @param downloadCourseFile Caso de uso para guardar un archivo en el
+ *   almacenamiento del dispositivo.
  */
 @HiltViewModel
 class CourseDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val getCourseContents: GetCourseContents,
     private val getUrlExternalUrl: GetUrlExternalUrl,
-    private val downloadCourseFile: DownloadCourseFile,
     private val manageModuleCompletion: ManageModuleCompletion,
+    private val exportCourse: ExportCourse,
+    private val openCourseFileExternally: OpenCourseFileExternally,
+    private val downloadCourseFile: DownloadCourseFile,
 ) : ViewModel() {
 
     /**
@@ -144,7 +188,7 @@ class CourseDetailViewModel @Inject constructor(
 
     private val _events = Channel<CourseDetailUiEvent>(Channel.BUFFERED)
 
-    /** Eventos de un solo uso (errores y descargas). */
+    /** Eventos de un solo uso (errores y exportación). */
     val events: Flow<CourseDetailUiEvent> = _events.receiveAsFlow()
 
     /**
@@ -158,6 +202,20 @@ class CourseDetailViewModel @Inject constructor(
      * tendría que volver a cargar el curso.
      */
     private var allSections: List<CourseSection> = emptyList()
+
+    /**
+     * Evita lanzar dos aperturas externas simultáneas.
+     *
+     * La descarga y el `Intent` son rápidos en local, pero un PDF
+     * grande puede tardar. Si el usuario toca varias filas seguidas,
+     * solo se atiende la primera.
+     */
+    private var isOpeningFile = false
+
+    /**
+     * Evita encolar dos descargas simultáneas.
+     */
+    private var isDownloadingFile = false
 
     /**
      * Bloque de inicialización. Se ejecuta al construir el
@@ -493,29 +551,139 @@ class CourseDetailViewModel @Inject constructor(
     private fun stopLoading() = _state.update { it.copy(isLoading = false) }
 
     /**
-     * Descarga un archivo del curso.
-     *
-     * ## Qué hace
-     *
-     * Delega en [DownloadCourseFile], que comprueba que haya sesión
-     * antes de encolar la descarga. Después emite el evento adecuado
-     * para que la pantalla muestre el aviso.
+     * Descarga [file] a la caché y lo abre con una app externa.
      *
      * ## Cuándo se llama
      *
-     * Cuando el usuario confirma en el diálogo de descarga.
+     * Solo para archivos que el WebView no puede renderizar (PDF,
+     * ZIP, DOCX…). [onion.gh0st.iMoodle.ui.files.CourseFileOpener] ya
+     * ha decidido que este archivo no va al WebView.
      *
-     * @param file Archivo a descargar.
+     * @param file Archivo pulsado.
+     */
+    fun openFileExternally(file: CourseFile) {
+        if (isOpeningFile) return
+        isOpeningFile = true
+        viewModelScope.launch {
+            try {
+                _events.send(CourseDetailUiEvent.OpeningFile(file.fileName))
+                openCourseFileExternally(file).onFailure { exception ->
+                    Logging.logError(TAG, "openFileExternally", exception)
+                    _events.send(
+                        when (exception) {
+                            is CourseFileOpenException.NoCompatibleApp ->
+                                CourseDetailUiEvent.NoAppToOpen
+                            else -> CourseDetailUiEvent.OpenFileFailed
+                        },
+                    )
+                }
+            } finally {
+                isOpeningFile = false
+            }
+        }
+    }
+
+    /**
+     * Encola la descarga de [file] en el gestor del sistema.
+     *
+     * ## Cuándo se llama
+     *
+     * Cuando el usuario elige "Descargar archivo" en el diálogo de
+     * acciones. El archivo queda en Descargas para que el usuario lo
+     * conserve.
+     *
+     * @param file Archivo que se quiere descargar.
      */
     fun downloadFile(file: CourseFile) {
+        if (isDownloadingFile) return
+        isDownloadingFile = true
         viewModelScope.launch {
-            downloadCourseFile(file)
-                .onSuccess { _events.send(CourseDetailUiEvent.DownloadStarted(file.fileName)) }
-                .onFailure { exception ->
-                    Logging.logError(TAG, "downloadFile", exception)
-                    _events.send(CourseDetailUiEvent.DownloadFailed)
-                }
+            try {
+                downloadCourseFile(file)
+                    .onSuccess {
+                        _events.send(CourseDetailUiEvent.DownloadingFile(file.fileName))
+                    }
+                    .onFailure { exception ->
+                        Logging.logError(TAG, "downloadFile", exception)
+                        _events.send(CourseDetailUiEvent.DownloadFailed)
+                    }
+            } finally {
+                isDownloadingFile = false
+            }
         }
+    }
+
+    /**
+     * Inicia la exportación completa del curso a un ZIP.
+     *
+     * ## Qué hace
+     *
+     * 1. Borra el ZIP anterior pendiente de guardar, si lo hubiera.
+     * 2. Publica un progreso inicial indeterminado mientras se prepara
+     *    el plan de carpetas y archivos.
+     * 3. Llama a [ExportCourse], que descarga los archivos y construye
+     *    el ZIP.
+     * 4. Publica el progreso que va emitiendo el caso de uso.
+     * 5. Al terminar, deja el ZIP en el estado para que la pantalla
+     *    ofrezca guardarlo.
+     *
+     * ## Cuándo se llama
+     *
+     * Cuando el usuario confirma el diálogo de exportación.
+     *
+     * ## Por qué ignora una segunda llamada
+     *
+     * Porque dos exportaciones simultáneas sobrescribirían la misma
+     * carpeta de caché y duplicarían descargas sin aportar nada.
+     *
+     * @param courseName Nombre del curso, usado para nombrar el ZIP.
+     */
+    fun startExport(courseName: String) {
+        if (_state.value.exportProgress != null) return
+        viewModelScope.launch {
+            clearExportResult()
+            _state.update {
+                it.copy(
+                    exportProgress = CourseExportProgress(completedFiles = 0, totalFiles = 0),
+                )
+            }
+            runCatchingCancellable {
+                exportCourse(
+                    courseId = courseId,
+                    courseName = courseName,
+                    onProgress = { progress ->
+                        _state.update { currentState ->
+                            currentState.copy(exportProgress = progress)
+                        }
+                    },
+                ).getOrThrow()
+            }.onSuccess { archive ->
+                _state.update {
+                    it.copy(exportProgress = null, exportedArchive = archive)
+                }
+            }.onFailure { exception ->
+                Logging.logError(TAG, "startExport(courseId=$courseId)", exception)
+                _state.update { it.copy(exportProgress = null) }
+                _events.send(
+                    when (exception) {
+                        is CourseExportException.NoFiles -> CourseDetailUiEvent.ExportNoFiles
+                        else -> CourseDetailUiEvent.ExportFailed
+                    },
+                )
+            }
+        }
+    }
+
+    /**
+     * Descarta el ZIP pendiente de guardar.
+     *
+     * Borra el fichero temporal de la caché y limpia el estado. Se
+     * llama cuando el usuario cierra el diálogo de resultado o cuando
+     * ya ha guardado el ZIP.
+     */
+    fun clearExportResult() {
+        _state.value.exportedArchive?.file?.delete()
+        _state.update { it.copy(exportedArchive = null) }
     }
 
     private companion object {

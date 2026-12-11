@@ -31,14 +31,16 @@ import onion.gh0st.iMoodle.ui.common.showCustomToast
 import onion.gh0st.iMoodle.ui.common.applySystemBarsInsets
 import onion.gh0st.iMoodle.ui.main.MainActivity
 import onion.gh0st.iMoodle.ui.login.LoginActivity
+import java.io.File
 
 /**
  * Pantalla de perfil del usuario.
  *
  * ## Qué muestra
  *
- * - **Identidad**: avatar, nombre completo y email (vienen de
- *   Moodle).
+ * - **Identidad**: nombre completo y email (vienen de Moodle).
+ * - **Avatar**: se prefiere la foto de iPasen; si no hay, se usa la
+ *   de Moodle.
  * - **Datos personales**: centro, fecha de nacimiento, edad y sexo
  *   (vienen de Pasen, embebidos en el mismo `User`).
  *
@@ -180,7 +182,8 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
      * - **Email**: se oculta si está vacío.
      * - **Iniciales**: se usan como placeholder mientras carga el
      *   avatar.
-     * - **Avatar**: se carga con Coil si hay URL.
+     * - **Avatar**: se carga con Coil. Se prefiere la foto local de
+     *   iPasen y, si no existe, se usa la URL de Moodle.
      *
      * @param binding Binding de la vista.
      * @param user Usuario a mostrar, o `null`.
@@ -265,10 +268,34 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
     /**
      * Carga el avatar real si lo hay.
      *
+     * ## Orden de preferencia
+     *
+     * 1. La foto descargada de iPasen, si existe en la caché local.
+     * 2. La URL del avatar de Moodle, como respaldo.
+     *
+     * La clave de caché de Coil incluye la fecha de modificación del
+     * fichero de iPasen para que un refresco del perfil no muestre la
+     * foto antigua.
+     *
      * @param binding Binding de la vista.
      * @param user Usuario.
      */
     private fun loadAvatar(binding: FragmentProfileBinding, user: User) {
+        val pasenAvatarPath = user.pasenProfileImagePath
+        if (!pasenAvatarPath.isNullOrBlank()) {
+            val pasenAvatarFile = File(pasenAvatarPath)
+            if (pasenAvatarFile.isFile) {
+                val cacheKey = "pasen_avatar_${user.username}_${pasenAvatarFile.lastModified()}"
+                binding.imgAvatarPhoto.load(pasenAvatarFile) {
+                    memoryCacheKey(cacheKey)
+                    diskCacheKey(cacheKey)
+                    crossfade(true)
+                    listener(onSuccess = { _, _ -> binding.txtAvatarInitials.isVisible = false })
+                }
+                return
+            }
+        }
+
         val avatarUrl = user.profileImageUrl
         if (avatarUrl.isNullOrBlank()) return
         binding.imgAvatarPhoto.load(avatarUrl) {

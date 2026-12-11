@@ -37,7 +37,9 @@ import onion.gh0st.iMoodle.ui.common.applyImeBottomInset
 import onion.gh0st.iMoodle.ui.common.applySystemBarsInsets
 import onion.gh0st.iMoodle.ui.common.resolveColorAttr
 import onion.gh0st.iMoodle.ui.common.showToast
-import onion.gh0st.iMoodle.ui.files.FileDownloadDialog
+import onion.gh0st.iMoodle.ui.files.CourseFileActionDialog
+import onion.gh0st.iMoodle.ui.files.CourseFileOpener
+import onion.gh0st.iMoodle.ui.files.listIconRes
 
 /**
  * Pantalla de detalle de una tarea: enunciado, fechas, estado, nota,
@@ -50,7 +52,7 @@ import onion.gh0st.iMoodle.ui.files.FileDownloadDialog
  *   desconocido).
  * - La nota, si el profesor ya ha calificado.
  * - Los archivos adjuntos a la tarea y los que el alumno ha entregado
- *   (con confirmación antes de descargar).
+ *   (se abren en el WebView autenticado).
  * - Los comentarios de la entrega, si la tarea tiene activado ese plugin.
  *
  * ## Qué permite hacer
@@ -368,9 +370,10 @@ class AssignmentDetailFragment : Fragment(R.layout.fragment_assignment_detail) {
                 AssignmentDetailUiEvent.DeletionSuccess -> showToast(R.string.toast_deletion_success)
                 AssignmentDetailUiEvent.CommentPosted -> binding.inpNewComment.text?.clear()
                 AssignmentDetailUiEvent.CommentDeleted -> Unit
-                is AssignmentDetailUiEvent.DownloadStarted ->
+                is AssignmentDetailUiEvent.OpeningFile ->
+                    showToast(R.string.toast_opening_file, event.fileName)
+                is AssignmentDetailUiEvent.DownloadingFile ->
                     showToast(R.string.toast_downloading, event.fileName)
-                AssignmentDetailUiEvent.DownloadFailed -> showToast(R.string.toast_download_error)
             }
         }
     }
@@ -545,8 +548,7 @@ class AssignmentDetailFragment : Fragment(R.layout.fragment_assignment_detail) {
 
     /**
      * Añade a un contenedor una fila con el nombre, el tamaño y el icono
-     * de descarga de un archivo; al pulsarla se pide confirmación para
-     * descargarlo.
+     * del archivo; al pulsarla se pregunta si abrirlo o descargarlo.
      *
      * @param container Contenedor al que se añade la fila.
      * @param file Archivo que representa la fila.
@@ -555,19 +557,35 @@ class AssignmentDetailFragment : Fragment(R.layout.fragment_assignment_detail) {
         val item = ItemFileBinding.inflate(LayoutInflater.from(requireContext()), container, false)
         item.txtFileName.text = file.fileName
         item.txtFileSize.text = FormatUtils.formatFileSize(file.fileSize)
-        item.imgFileIcon.setImageResource(R.drawable.ic_arrow_download)
-        item.root.setOnClickListener { confirmDownload(file) }
+        item.imgFileIcon.setImageResource(file.listIconRes())
+        item.root.setOnClickListener { openFile(file) }
         container.addView(item.root)
     }
 
     /**
-     * Pide confirmación y delega la descarga en el ViewModel.
+     * Pregunta qué hacer con el archivo pulsado y ejecuta la acción
+     * elegida.
      *
-     * @param file Archivo a descargar.
+     * @param file Archivo pulsado.
      */
-    private fun confirmDownload(file: CourseFile) {
-        FileDownloadDialog.show(requireContext(), file.fileName) {
-            viewModel.downloadFile(file)
+    private fun openFile(file: CourseFile) {
+        CourseFileActionDialog.show(
+            context = requireContext(),
+            file = file,
+            onOpen = { openFileInApp(file) },
+            onDownload = { viewModel.downloadFile(file) },
+        )
+    }
+
+    /**
+     * Abre el archivo: HTML, texto e imágenes en el WebView; PDF, ZIP
+     * y documentos con una app externa.
+     *
+     * @param file Archivo pulsado.
+     */
+    private fun openFileInApp(file: CourseFile) {
+        CourseFileOpener.open(requireContext(), file) { externalFile ->
+            viewModel.openFileExternally(externalFile)
         }
     }
 }

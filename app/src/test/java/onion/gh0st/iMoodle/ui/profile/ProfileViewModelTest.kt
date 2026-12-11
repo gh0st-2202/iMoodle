@@ -111,6 +111,45 @@ class ProfileViewModelTest {
     }
 
     @Test
+    fun `enrichment exposes the iPasen avatar path`() = runTest {
+        val sessionRepo = FakeSessionRepository(
+            TestSessions.active(testUser, Provincia.CORDOBA),
+        )
+        profileRepo.result = { user ->
+            user.copy(pasenProfileImagePath = "/cache/pasen_avatar.jpg")
+        }
+
+        val vm = createViewModel(sessionRepo)
+        advanceUntilIdle()
+
+        assertEquals("/cache/pasen_avatar.jpg", vm.uiState.value.user?.pasenProfileImagePath)
+    }
+
+    @Test
+    fun `identity refresh preserves the already downloaded iPasen avatar`() = runTest {
+        val enrichedUser = testUser.copy(
+            centerName = "IES Test",
+            birthDate = "01/01/2005",
+            age = "21 años",
+            gender = "Hombre",
+            pasenProfileImagePath = "/cache/pasen_avatar.jpg",
+        )
+        val sessionRepo = FakeSessionRepository(
+            TestSessions.active(enrichedUser, Provincia.CORDOBA),
+        )
+        sessionRepo.refreshUserResult = Result.success(testUser.copy(firstname = "Jane"))
+        profileRepo.result = { it }
+
+        val vm = createViewModel(sessionRepo)
+        advanceUntilIdle()
+
+        vm.refresh()
+        advanceUntilIdle()
+
+        assertEquals("/cache/pasen_avatar.jpg", vm.uiState.value.user?.pasenProfileImagePath)
+    }
+
+    @Test
     fun `enrichment failure is swallowed and user stays as-is`() = runTest {
         val sessionRepo = FakeSessionRepository(
             TestSessions.active(testUser, Provincia.CORDOBA),

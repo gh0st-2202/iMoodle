@@ -27,19 +27,15 @@ import onion.gh0st.iMoodle.ui.common.showToast
  * - **Toolbar**: con el nombre del módulo.
  * - **Cabecera** (opcional): con el nombre y la descripción del
  *   módulo.
- * - **Lista de archivos**: cada uno descargable con un click.
+ * - **Lista de archivos**: cada uno se abre con un click en el
+ *   WebView autenticado o se descarga, según lo que elija el usuario
+ *   en el diálogo de acciones.
  * - **Pull-to-refresh**: para recargar la lista.
  *
  * ## Cuándo se abre
  *
  * Desde `CourseDetailFragment`, cuando el usuario pulsa un módulo con
  * varios archivos (o una carpeta).
- *
- * ## Acceso a la sesión
- *
- * El Fragment inyecta `SessionRepository` solo para verificar que
- * hay una sesión activa antes de permitir descargas. Si no hay
- * sesión, no se muestra el diálogo de descarga.
  */
 @AndroidEntryPoint
 class CourseFilesFragment : Fragment(R.layout.fragment_course_files) {
@@ -154,11 +150,11 @@ class CourseFilesFragment : Fragment(R.layout.fragment_course_files) {
     }
 
     /**
-     * Construye el adapter de archivos con el callback de descarga.
+     * Construye el adapter de archivos con el callback de apertura.
      *
      * @return Adapter listo para el `RecyclerView`.
      */
-    private fun buildAdapter() = CourseFilesAdapter { file -> confirmDownload(file) }
+    private fun buildAdapter() = CourseFilesAdapter { file -> openFile(file) }
 
     /**
      * Configura el `RecyclerView` y el pull-to-refresh.
@@ -214,26 +210,38 @@ class CourseFilesFragment : Fragment(R.layout.fragment_course_files) {
             when (event) {
                 is CourseFilesUiEvent.ShowError ->
                     showToast(event.messageResId, event.arg, longDuration = true)
-                is CourseFilesUiEvent.DownloadStarted ->
-                    showToast(R.string.toast_downloading, event.fileName, longDuration = true)
-                CourseFilesUiEvent.DownloadFailed ->
-                    showToast(R.string.toast_download_error, longDuration = true)
+                is CourseFilesUiEvent.OpeningFile ->
+                    showToast(R.string.toast_opening_file, event.fileName)
+                is CourseFilesUiEvent.DownloadingFile ->
+                    showToast(R.string.toast_downloading, event.fileName)
             }
         }
     }
 
     /**
-     * Pide confirmación al usuario y delega la descarga en el ViewModel.
+     * Pregunta qué hacer con el archivo pulsado y ejecuta la acción
+     * elegida.
      *
-     * El diálogo es UI; la comprobación de sesión y la descarga viven
-     * en el dominio, así que esta pantalla no necesita el repositorio
-     * de sesión.
-     *
-     * @param file Archivo a descargar.
+     * @param file Archivo pulsado.
      */
-    private fun confirmDownload(file: CourseFile) {
-        FileDownloadDialog.show(requireContext(), file.fileName) {
-            viewModel.downloadFile(file)
+    private fun openFile(file: CourseFile) {
+        CourseFileActionDialog.show(
+            context = requireContext(),
+            file = file,
+            onOpen = { openFileInApp(file) },
+            onDownload = { viewModel.downloadFile(file) },
+        )
+    }
+
+    /**
+     * Abre el archivo: HTML, texto e imágenes en el WebView; PDF, ZIP
+     * y documentos con una app externa.
+     *
+     * @param file Archivo pulsado.
+     */
+    private fun openFileInApp(file: CourseFile) {
+        CourseFileOpener.open(requireContext(), file) { externalFile ->
+            viewModel.openFileExternally(externalFile)
         }
     }
 }

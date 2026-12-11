@@ -9,14 +9,15 @@ import javax.inject.Inject
  *
  * ## Qué añade
  *
- * Centro, fecha de nacimiento, edad y sexo. No toca la identidad de
- * Moodle (nombre, correo, avatar).
+ * Centro, fecha de nacimiento, edad, sexo y la foto del alumno. No
+ * toca la identidad de Moodle (nombre, correo, avatar): la foto de
+ * iPasen se expone en un campo aparte.
  *
  * ## Estrategia de caché
  *
  * La implementación real es *cache-first*: si el usuario ya trae los
- * cuatro campos no hace red; si hay caché en disco la usa; si no,
- * inicia sesión en Pasen y guarda el resultado. Con
+ * cuatro campos no hace red; si hay caché en disco la usa (incluida
+ * la foto); si no, inicia sesión en Pasen y guarda el resultado. Con
  * `forceRefresh = true` se ignora todo lo anterior.
  *
  * ## Manejo de errores

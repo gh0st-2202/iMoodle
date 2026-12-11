@@ -7,9 +7,8 @@
     de la selección.
 
     IMPORTANTE: el icono es `ic_attach_file` (clip), NO
-    `ic_arrow_download`. Ese otro icono se usa para archivos
-    descargables (adjuntos del enunciado, archivos de curso, etc.).
-    Aquí el archivo se va a SUBIR, no a descargar.
+    `ic_file_open`. Los archivos de curso y los adjuntos del enunciado
+    usan `ic_file_open`. Aquí el archivo se va a SUBIR.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"

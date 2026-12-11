@@ -127,6 +127,8 @@ El servidor valida que el `User-Agent` empiece por `iPasen/` seguido de una vers
 
 La cookie `SenecaP` rota en cada respuesta. No es necesario reenviarla: el `Bearer` es la autenticación real.
 
+**Excepción**: los endpoints que devuelven imágenes (`/seguimiento/imagen-alumno` y `/centros/get-imagen-centro`) no aceptan el `Accept` JSON. Para la foto del alumno hay que enviar `Accept: application/octet-stream`; si no, responde HTTP 406.
+
 ---
 
 ## Formato de respuesta
@@ -904,13 +906,27 @@ Devuelve la imagen del centro como recurso binario.
 
 Devuelve la foto del alumno como recurso binario.
 
+**Cabeceras**
+
+```
+Authorization: Bearer <access_token>
+User-Agent: iPasen/12.9.2(Android;Scale/2.8125)
+Accept: application/octet-stream
+```
+
+Es importante pedir `Accept: application/octet-stream`. Con la cabecera JSON habitual de la API (`application/vnd.piomin.app-v1.0+json`) el servidor responde **HTTP 406**:
+
+```json
+{"status":406,"detail":"Acceptable representations: [application/octet-stream].","instance":"/public/imagen-alumno"}
+```
+
 **Query params**
 
 | Parámetro | Ejemplo | Descripción |
 |-----------|---------|-------------|
 | `enrollment` | `12345678` | ID de matrícula. |
 
-**Respuesta**: imagen (JPEG/PNG). No devuelve el envelope JSON.
+**Respuesta**: imagen (JPEG/PNG). No devuelve el envelope JSON. El `Content-Type` puede no coincidir con el formato real de los bytes: guarda el cuerpo tal cual y deja que el decodificador de imágenes lo detecte.
 
 ---
 

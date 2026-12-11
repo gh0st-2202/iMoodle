@@ -1,12 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     Define las rutas desde las que la app puede compartir archivos con
-    otras apps (aquí, solo con el instalador de paquetes del sistema).
+    otras apps.
 
-    Se expone únicamente la subcarpeta "updates" de la caché, donde se
-    guarda el APK descargado, y no toda la caché de la app. La caché es
-    temporal: el sistema puede borrarla si necesita espacio.
+    - "updates": APK descargado que se entrega al instalador del
+      sistema.
+    - "course_files": PDFs, ZIPs y documentos descargados para abrirlos
+      con un visor externo.
+
+    Solo se exponen subcarpetas concretas de la caché, no toda la caché
+    de la app. La caché es temporal: el sistema puede borrarla si
+    necesita espacio.
 -->
 <paths>
     <cache-path name="apk_updates" path="updates/" />
+    <cache-path name="course_files" path="course_files/" />
 </paths>

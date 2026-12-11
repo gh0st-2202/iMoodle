@@ -280,6 +280,8 @@ class ProfileViewModel @Inject constructor(
             birthDate = user.birthDate ?: previousUser.birthDate,
             age = user.age ?: previousUser.age,
             gender = user.gender ?: previousUser.gender,
+            pasenProfileImagePath = user.pasenProfileImagePath
+                ?: previousUser.pasenProfileImagePath,
         )
     }
 
@@ -320,6 +322,8 @@ class ProfileViewModel @Inject constructor(
                 birthDate = enrichedUser.birthDate ?: latestUser.birthDate,
                 age = enrichedUser.age ?: latestUser.age,
                 gender = enrichedUser.gender ?: latestUser.gender,
+                pasenProfileImagePath = enrichedUser.pasenProfileImagePath
+                    ?: latestUser.pasenProfileImagePath,
             )
             updateCurrentUser(mergedUser)
             _uiState.update { it.copy(user = mergedUser) }

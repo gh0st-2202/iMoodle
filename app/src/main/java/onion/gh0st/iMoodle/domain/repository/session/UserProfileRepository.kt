@@ -10,7 +10,7 @@ import onion.gh0st.iMoodle.domain.model.session.User
  * El `User` que viene de Moodle tiene la identidad básica (nombre,
  * email, avatar), pero le faltan datos personales que la Junta conoce
  * a través de Pasen: el centro, la fecha de nacimiento, la edad y el
- * sexo.
+ * sexo. Pasen también ofrece la foto oficial del alumno.
  *
  * Este contrato expone una operación para **rellenar** esos campos
  * en el `User`. No crea un modelo nuevo: modifica el mismo `User`,
@@ -18,8 +18,10 @@ import onion.gh0st.iMoodle.domain.model.session.User
  *
  * ## Qué NO hace
  *
- * - **No cambia la identidad**: el nombre, el email y el avatar no
- *   se tocan. Solo los campos de Pasen.
+ * - **No cambia la identidad de Moodle**: el nombre, el email y la
+ *   URL del avatar de Moodle no se tocan. La foto de iPasen se
+ *   expone en un campo aparte (`pasenProfileImagePath`) para que la
+ *   UI pueda preferirla.
  * - **No devuelve un modelo distinto**: devuelve una copia del
  *   `User` con los campos rellenados.
  *
@@ -55,6 +57,7 @@ interface UserProfileRepository {
      * - `birthDate`: fecha de nacimiento.
      * - `age`: edad.
      * - `gender`: sexo.
+     * - `pasenProfileImagePath`: ruta local de la foto descargada.
      *
      * ## Qué pasa si el proveedor no tiene algún dato
      *

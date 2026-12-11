@@ -8,4 +8,11 @@
         android:title="@string/menu_grades"
         app:iconTint="?attr/appAccent"
         app:showAsAction="ifRoom" />
+
+    <item
+        android:id="@+id/action_course_export"
+        android:icon="@drawable/ic_arrow_download"
+        android:title="@string/menu_export_course"
+        app:iconTint="?attr/appAccent"
+        app:showAsAction="ifRoom" />
 </menu>

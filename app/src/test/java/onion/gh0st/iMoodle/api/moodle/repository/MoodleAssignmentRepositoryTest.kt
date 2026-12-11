@@ -72,6 +72,71 @@ class MoodleAssignmentRepositoryTest {
     }
 
     @Test
+    fun `due date in the past without cutoff still allows submission`() = runTest {
+        val now = System.currentTimeMillis() / 1000
+        val repo = repo(
+            assignments = assignmentsJson(dueDate = now - 3600),
+            submission = submissionJson(),
+        )
+
+        val detail = repo.getAssignmentDetail(courseId = 1, assignmentId = 500)
+
+        assertTrue(detail!!.canSubmit)
+    }
+
+    @Test
+    fun `cutoff date in the past blocks submission`() = runTest {
+        val now = System.currentTimeMillis() / 1000
+        val repo = repo(
+            assignments = assignmentsJson(dueDate = now - 7200, cutoffDate = now - 3600),
+            submission = submissionJson(),
+        )
+
+        val detail = repo.getAssignmentDetail(courseId = 1, assignmentId = 500)
+
+        assertFalse(detail!!.canSubmit)
+    }
+
+    @Test
+    fun `extension after cutoff allows submission`() = runTest {
+        val now = System.currentTimeMillis() / 1000
+        val repo = repo(
+            assignments = assignmentsJson(dueDate = now - 7200, cutoffDate = now - 3600),
+            submission = submissionJson(extensionDueDate = now + 3600),
+        )
+
+        val detail = repo.getAssignmentDetail(courseId = 1, assignmentId = 500)
+
+        assertTrue(detail!!.canSubmit)
+    }
+
+    @Test
+    fun `submission before allow from date is blocked`() = runTest {
+        val now = System.currentTimeMillis() / 1000
+        val repo = repo(
+            assignments = assignmentsJson(dueDate = now + 3600, allowFrom = now + 1800),
+            submission = submissionJson(),
+        )
+
+        val detail = repo.getAssignmentDetail(courseId = 1, assignmentId = 500)
+
+        assertFalse(detail!!.canSubmit)
+    }
+
+    @Test
+    fun `locked submission blocks even with open dates`() = runTest {
+        val now = System.currentTimeMillis() / 1000
+        val repo = repo(
+            assignments = assignmentsJson(dueDate = now - 3600),
+            submission = submissionJson(locked = true),
+        )
+
+        val detail = repo.getAssignmentDetail(courseId = 1, assignmentId = 500)
+
+        assertFalse(detail!!.canSubmit)
+    }
+
+    @Test
     fun `http error on assignments propagates as MoodleApiException`() = runTest {
         val client = FakeHttp.client { request ->
             FakeHttp.response(request, "<html>oops</html>", code = 500)
@@ -122,6 +187,61 @@ class MoodleAssignmentRepositoryTest {
         tokenRefresher = TokenRefresher { null },
         initialToken = "test_token",
     )
+
+    /**
+     * Construye la respuesta de `mod_assign_get_assignments` con las
+     * fechas indicadas.
+     *
+     * @param dueDate Fecha límite en segundos, o `0` si no hay.
+     * @param allowFrom Apertura de entregas en segundos, o `0`.
+     * @param cutoffDate Cierre duro en segundos, o `0`.
+     */
+    private fun assignmentsJson(
+        dueDate: Long = 0,
+        allowFrom: Long = 0,
+        cutoffDate: Long = 0,
+    ): String = """
+        {
+          "courses": [
+            {
+              "id": 1,
+              "assignments": [
+                {
+                  "id": 500, "course": 1, "name": "Tarea 1",
+                  "intro": "<p>Enunciado</p>",
+                  "duedate": $dueDate,
+                  "allowsubmissionsfromdate": $allowFrom,
+                  "cutoffdate": $cutoffDate,
+                  "grade": 10.0
+                }
+              ]
+            }
+          ]
+        }
+    """
+
+    /**
+     * Construye una respuesta de `mod_assign_get_submission_status` sin
+     * entrega previa, para probar el cálculo de `canSubmit`.
+     *
+     * @param canSubmit Valor de `lastattempt.cansubmit`.
+     * @param locked Valor de `lastattempt.locked`.
+     * @param extensionDueDate Extensión concedida en segundos, o `0`.
+     */
+    private fun submissionJson(
+        canSubmit: Boolean = false,
+        locked: Boolean = false,
+        extensionDueDate: Long = 0,
+    ): String = """
+        {
+          "lastattempt": {
+            "graded": false,
+            "locked": $locked,
+            "cansubmit": $canSubmit,
+            "extensionduedate": $extensionDueDate
+          }
+        }
+    """
 
     private companion object {
         const val ASSIGNMENTS_JSON = """

@@ -70,4 +70,31 @@ object WebUrls {
         val normalizedUrl = url?.trim()?.lowercase() ?: return false
         return normalizedUrl.startsWith("http://") || normalizedUrl.startsWith("https://")
     }
+
+    /**
+     * Pide a Moodle que sirva un archivo para verlo, no para descargarlo.
+     *
+     * ## Qué problema resuelve
+     *
+     * `pluginfile.php` añade `Content-Disposition: attachment` cuando la
+     * URL lleva `forcedownload=1`. En un WebView eso hace que el archivo
+     * se intente descargar en lugar de renderizarse, y un `.html` se
+     * quedaría en blanco. Esta función cambia ese parámetro a `0` para
+     * que Moodle lo sirva inline.
+     *
+     * ## Qué NO hace
+     *
+     * No valida la URL ni toca otros parámetros: solo reemplaza el
+     * valor de `forcedownload` cuando ya existe. Si no existe, se deja
+     * igual (Moodle sirve inline por defecto).
+     *
+     * @param url URL original del archivo.
+     * @return La misma URL con `forcedownload=0` si traía
+     *   `forcedownload=1`.
+     */
+    fun toInlineDisplayUrl(url: String): String =
+        FORCED_DOWNLOAD_ONE.replace(url, "$1forcedownload=0")
+
+    /** `forcedownload=1` como parámetro de query, con su separador. */
+    private val FORCED_DOWNLOAD_ONE = Regex("([?&])forcedownload=(?:1|true)\\b", RegexOption.IGNORE_CASE)
 }

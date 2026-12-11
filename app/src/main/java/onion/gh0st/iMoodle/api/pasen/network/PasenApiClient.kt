@@ -19,7 +19,7 @@ import org.json.JSONObject
  * ## Qué hace esta clase
  *
  * Es la encargada de hablar directamente con los servidores de
- * Pasen. Concretamente, expone cuatro operaciones:
+ * Pasen. Concretamente, expone cinco operaciones:
  *
  * 1. **Login**: autentica al usuario con sus credenciales de la
  *    Junta y obtiene un token de acceso.
@@ -28,6 +28,7 @@ import org.json.JSONObject
  * 3. **Horario**: descarga el JSON del horario semanal.
  * 4. **Datos del alumno**: descarga el JSON con los datos personales
  *    y de tutores.
+ * 5. **Foto del alumno**: descarga la imagen binaria del alumno.
  *
  * ## Qué NO hace esta clase
  *
@@ -58,9 +59,13 @@ import org.json.JSONObject
  *
  * @param client Cliente HTTP de OkHttp ya configurado. Se reutiliza
  *   el cliente global de la app para compartir el pool de conexiones.
+ * @param baseUrl Dirección base de la API. Se puede sustituir en los
+ *   tests por un `MockWebServer`; en producción se usa
+ *   [PasenConfig.BASE_URL].
  */
 class PasenApiClient(
     private val client: OkHttpClient,
+    private val baseUrl: String = PasenConfig.BASE_URL,
 ) {
 
     /**
@@ -88,7 +93,7 @@ class PasenApiClient(
             .build()
 
         val request = Request.Builder()
-            .url(PasenConfig.OAUTH_URL)
+            .url("$baseUrl/security/oauth/token")
             .header("User-Agent", PasenConfig.USER_AGENT)
             .header("Content-Type", PasenConfig.OAUTH_CONTENT_TYPE)
             .post(requestBody)
@@ -112,7 +117,7 @@ class PasenApiClient(
      */
     suspend fun getSessionInfo(token: String): Enrollment = guarded("info-session") {
         val request = Request.Builder()
-            .url("${PasenConfig.BASE_URL}/generales/info-session")
+            .url("$baseUrl/generales/info-session")
             .header("Authorization", "Bearer $token")
             .header("User-Agent", PasenConfig.USER_AGENT)
             .build()
@@ -169,6 +174,32 @@ class PasenApiClient(
     }
 
     /**
+     * Descarga la foto del alumno en bruto (bytes de la imagen).
+     *
+     * El endpoint devuelve un recurso binario (JPEG/PNG), no un JSON.
+     * Por eso se usa [fetchBytes] en lugar de [fetchBody] y se pide
+     * `Accept: application/octet-stream`, el único tipo que acepta el
+     * servidor. Con el `Accept` JSON habitual responde HTTP 406.
+     *
+     * @param token Token devuelto por [login].
+     * @param enrollment Identificador de la matrícula.
+     * @return Los bytes de la imagen.
+     * @throws PasenApiException si falla la red, el servidor responde
+     *   con error o la imagen viene vacía.
+     */
+    suspend fun getImagenAlumno(token: String, enrollment: String): ByteArray = guarded("imagen-alumno") {
+        fetchBytes(
+            authorizedGet(
+                token = token,
+                path = "/seguimiento/imagen-alumno",
+                enrollment = enrollment,
+                accept = PasenConfig.IMAGE_CONTENT_TYPE,
+            ),
+            operation = "imagen-alumno",
+        )
+    }
+
+    /**
      * Descarga las convocatorias de evaluación con sus notas en bruto
      * (JSON como cadena).
      *
@@ -193,19 +224,27 @@ class PasenApiClient(
      * a mano.
      *
      * @param token Token de acceso.
-     * @param path Ruta relativa a [PasenConfig.BASE_URL].
+     * @param path Ruta relativa a [baseUrl].
      * @param enrollment Identificador de la matrícula.
+     * @param accept Tipo MIME aceptado en la respuesta. Por defecto,
+     *   el JSON de la API; la foto del alumno usa
+     *   [PasenConfig.IMAGE_CONTENT_TYPE].
      * @return La petición lista para enviar.
      */
-    private fun authorizedGet(token: String, path: String, enrollment: String): Request {
-        val url = "${PasenConfig.BASE_URL}$path".toHttpUrl().newBuilder()
+    private fun authorizedGet(
+        token: String,
+        path: String,
+        enrollment: String,
+        accept: String = PasenConfig.API_CONTENT_TYPE,
+    ): Request {
+        val url = "$baseUrl$path".toHttpUrl().newBuilder()
             .addQueryParameter("enrollment", enrollment)
             .build()
         return Request.Builder()
             .url(url)
             .header("Authorization", "Bearer $token")
             .header("User-Agent", PasenConfig.USER_AGENT)
-            .header("Accept", PasenConfig.API_CONTENT_TYPE)
+            .header("Accept", accept)
             .build()
     }
 
@@ -230,6 +269,28 @@ class PasenApiClient(
         }
         responseBody
     }
+
+    /**
+     * Envía la petición y devuelve el cuerpo binario de la respuesta.
+     *
+     * Se usa para endpoints que devuelven imágenes u otros recursos
+     * que no son JSON (por ejemplo, la foto del alumno).
+     *
+     * @param request Petición a enviar.
+     * @param operation Nombre de la operación, para el mensaje de error.
+     * @return Los bytes del cuerpo.
+     * @throws PasenApiException si el HTTP no es exitoso o el cuerpo
+     *   está vacío.
+     */
+    private suspend fun fetchBytes(request: Request, operation: String): ByteArray =
+        client.newCall(request).await().use { httpResponse ->
+            if (!httpResponse.isSuccessful) {
+                throw PasenApiException("iPasen respondió HTTP ${httpResponse.code} en $operation")
+            }
+            httpResponse.body?.bytes()
+                ?.takeIf { bytes -> bytes.isNotEmpty() }
+                ?: throw PasenApiException("iPasen no devolvió imagen en $operation")
+        }
 
     /**
      * Ejecuta una operación en `Dispatchers.IO` unificando el

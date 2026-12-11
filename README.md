@@ -4,7 +4,7 @@
 
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.x-blueviolet?logo=kotlin)](https://kotlinlang.org)
 [![Android](https://img.shields.io/badge/Android-API%2028%2B-green?logo=android)](https://developer.android.com)
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-2.10-blue)](./app/build.gradle.kts)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-2.11-blue)](./app/build.gradle.kts)
 [![Estado](https://img.shields.io/badge/estado-funcional-brightgreen)]()
 
 ---
@@ -29,12 +29,12 @@ Una sola sesión de la Junta de Andalucía (IdEA / CAS) autentica contra ambos s
 - 📚 Listado de cursos con progreso y portada (o patrón generado si no hay).
 - ⭐ **Cursos favoritos**: marca tus asignaturas con una estrella para que aparezcan siempre las primeras en la lista. Se guardan en local, así que funcionan incluso sin red. Un doble toque rápido no deshace el cambio por accidente.
 - 🧭 **Listado en horizontal**: al girar el móvil, las asignaturas se muestran como tarjetas deslizables. Cualquier tarjeta visible se puede abrir con un toque (no solo la que queda cortada por el menú lateral), la lista mantiene su posición al marcar favoritos o refrescar y el *pull-to-refresh* sigue funcionando.
-- 📂 Detalle de curso con secciones, módulos y archivos descargables.
+- 📂 Detalle de curso con secciones, módulos y archivos.
 - 📝 Detalle de tarea con fechas, estado de entrega, nota y adjuntos.
 - 💬 Foros con discusiones y mensajes en HTML (enlaces clicables).
 - ✍️ **Escribir en foros**: abre temas nuevos y responde en las discusiones. El botón de nuevo tema solo aparece si Moodle permite publicar en ese foro.
 - 📊 **Notas del curso**: la nota total y la de cada actividad calificable, agrupadas por unidad en el mismo orden que el curso y con acceso directo al detalle de las tareas, desde el menú del detalle del curso. La fila muestra solo el nombre y la nota: se retiró el feedback para que la lista quede limpia.
-- 🧑‍🏫 **Corrección de tareas**: el detalle muestra el comentario del profesor y los archivos corregidos, descargables como cualquier otro adjunto.
+- 🧑‍🏫 **Corrección de tareas**: el detalle muestra el comentario del profesor y los archivos corregidos, que se abren como cualquier otro adjunto.
 - ✅ **Finalización de actividades**: cada módulo indica si está completado. Las actividades con finalización manual se marcan o desmarcan con un toque; las automáticas se registran al abrirlas.
 - 📖 **Glosarios**: consulta las entradas de un glosario y crea, edita o borra las tuyas. Si Moodle rechaza el cambio (por ejemplo, por permisos), se muestra su motivo.
 - 📝 **Wikis**: lee sus páginas y edita su contenido cuando Moodle lo permite, además de crear páginas nuevas. La acción de editar solo aparece si el servidor informa de que tienes permiso.
@@ -44,10 +44,11 @@ Una sola sesión de la Junta de Andalucía (IdEA / CAS) autentica contra ambos s
 - 🧩 **Cuestionarios**: detalle con fechas, tiempo límite, mejor nota, retroalimentación y reglas de acceso; intentos nativos página a página con autoguardado y temporizador; revisión de los intentos entregados. Si el cuestionario usa un comportamiento o un tipo de pregunta que la app no puede reproducir, se avisa y se ofrece continuar en el WebView autenticado de Moodle.
 - 🔗 **Enlaces de Moodle, dentro de la app**: los enlaces de descripciones, páginas, libros, wikis, foros, glosarios y tareas se abren en un WebView integrado con la sesión ya iniciada. Los enlaces externos se abren en otro WebView y el botón de la toolbar permite abrirlos en el navegador del sistema previa confirmación. Los enlaces que el usuario pulsa dentro de Moodle o de un SCORM (`target="_blank"` incluido) se abren también en ese WebView genérico; al pulsar Atrás se vuelve al punto exacto del contenido. Las redirecciones automáticas a otros hosts siguen bloqueándose.
 - 🎬 **SCORM**: se abre en el WebView autenticado de Moodle y entra directamente en el paquete. La cabecera y el interruptor del índice se ocultan para dejar más espacio al contenido, sin borrar elementos del DOM (los scripts del reproductor los necesitan).
+- 📦 **Exportar curso**: desde el menú del detalle del curso descarga todos sus archivos y los empaqueta en un ZIP que conserva las carpetas de las unidades y de los módulos de tipo carpeta (`Actividades`, `Materiales`…). Si algún archivo falla, se omite avisando cuántos quedaron fuera. El ZIP se guarda donde elija el usuario con el selector de documentos del sistema, sin pedir permisos de almacenamiento.
 
 ### iPasen
 - 🗓️ **Horario semanal** con colores únicos por asignatura y filtro por día.
-- 👤 **Perfil del alumno** enriquecido con datos personales (centro, fecha de nacimiento, edad, sexo), con *pull-to-refresh* que vuelve a consultar iPasen.
+- 👤 **Perfil del alumno** enriquecido con datos personales (centro, fecha de nacimiento, edad, sexo) y la **foto de iPasen** cuando está disponible, con *pull-to-refresh* que vuelve a consultar iPasen. La foto se guarda en la caché local del usuario y se borra al cerrar sesión; si iPasen no la devuelve, se usa el avatar de Moodle.
 - 📊 **Calificaciones**: pestaña "Calificaciones" en la barra inferior con las convocatorias de evaluación y las notas por asignatura (iPasen). Se cachean por usuario como el horario: solo se consulta iPasen la primera vez o al hacer *pull-to-refresh*.
 
 ### General
@@ -56,7 +57,7 @@ Una sola sesión de la Junta de Andalucía (IdEA / CAS) autentica contra ambos s
 - 🔄 **Actualizador interno**: la app te avisa de nuevas versiones, descarga el APK directamente desde GitHub y lo instala sin salir de la app (usa `FileProvider` + el instalador nativo de Android). Solo descarga de las *releases* del repositorio oficial y, si la descarga falla, te avisa sin cerrarse.
 - 📝 **Changelog en Markdown**: el diálogo de actualización renderiza el changelog del Release formateado (vía `Markwon`), igual que en GitHub.
 - 🔔 **Notificaciones locales** de tareas próximas a entregar (Regla de medianoche + Regla de oro, con soporte de DST). El permiso de alarmas exactas se pide una sola vez y, al concederlo, los recordatorios se reprograman sin reiniciar la app; también se recalculan si cambias de hora o de zona horaria.
-- 📥 **Descargas**: los archivos van a `Descargas` en Android 10 o superior. En Android 9 se guardan en el almacenamiento propio de la app para que la descarga funcione sin pedir permisos de escritura adicionales.
+- 🌐 **Archivos por tipo**: HTML, texto e imágenes se abren en el WebView autenticado de Moodle (`forcedownload=0`). PDF, ZIP, DOCX y demás binarios se descargan en segundo plano a la caché y se abren con la app del sistema (visor de PDF, gestor de archivos, Office…). No hay botón de descarga por archivo.
 - 🔄 **Refresco silencioso de tokens**: la sesión se renueva sin pedir la contraseña. Un corte de red o una caída del servidor de la Junta **no** cierran la sesión.
 - 💾 **Offline-first**: cursos, tareas y calendario se cachean en local.
 - ⚡ **Caché por usuario** de horario, perfil y calificaciones: solo se llama a Pasen la primera vez o al hacer *pull-to-refresh*.
@@ -66,6 +67,20 @@ Una sola sesión de la Junta de Andalucía (IdEA / CAS) autentica contra ambos s
 - 🔐 **Bloqueo con huella digital**: protege toda la app al abrir o volver de segundo plano (con un margen de 5 segundos para acciones rápidas). Se activa/desactiva desde Perfil con confirmación biométrica y se desactiva automáticamente al cerrar sesión. La pantalla de bloqueo reutiliza el fondo de login, las tarjetas de 16dp y el botón de la app, y respeta las 10 paletas.
 
 ---
+
+## 🆕 Novedades de la 2.11
+
+La versión **2.11** añade la exportación completa de un curso, la foto de perfil de iPasen y la corrección de las entregas fuera de plazo. Es la versión `2.11` (`versionCode 211`).
+
+- 📦 **Exportar curso a ZIP**: el menú del detalle del curso ofrece **Exportar curso**. La app descarga todos los recursos y los empaqueta respetando la estructura del curso: cada sección se convierte en una carpeta y cada módulo de tipo carpeta (`Actividades`, `Materiales`…) en una subcarpeta, incluidas las carpetas vacías.
+- 🗂️ **Rutas de Moodle**: se usa el `filepath` que envía Moodle, así que las subcarpetas internas de un módulo de tipo carpeta también se reproducen. Los nombres se sanean y los duplicados se renombran con `(2)`, `(3)`… para no sobrescribir nada.
+- 📊 **Progreso y tolerancia a fallos**: la barra superior muestra «Exportando X de Y archivos…». Si un archivo no se puede descargar, se omite y el diálogo final indica cuántos quedaron fuera; el ZIP se genera igualmente.
+- 🗂️ **Apertura por tipo**: HTML, texto e imágenes se abren en el WebView autenticado con `forcedownload=0`. PDF, ZIP, DOCX y binarios se descargan en segundo plano a `cache/course_files/` y se entregan a la app externa correspondiente mediante `FileProvider`; si el dispositivo no tiene ninguna app compatible, se avisa. Se eliminó el icono y el diálogo de descarga por archivo; la exportación completa del curso sigue disponible en el menú. Se aplica también a los archivos de una carpeta y a los adjuntos de una tarea.
+- 💾 **Guardado con SAF**: al terminar, el selector de documentos del sistema permite elegir dónde guardar el ZIP, sin pedir permisos de almacenamiento. Los ZIP temporales viven en `cache/exports/` y se limpian al empezar otra exportación.
+- 🖼️ **Foto de perfil de iPasen**: el perfil usa la foto del alumno que devuelve iPasen, descargada como binario y cacheada en `cacheDir/pasen_avatars/`. Si la foto falla o no existe, se mantiene el avatar de Moodle. La caché se borra al cerrar sesión y se vuelve a consultar con el *pull-to-refresh*.
+- ✅ **Entregas después de la fecha límite**: la app ya no bloquea una tarea solo porque haya pasado `duedate`. Moodle solo cierra la entrega con `cutoffdate`, con el bloqueo del profesor o por falta de permiso; la fecha límite únicamente marca la entrega como tardía. También se respeta una extensión concedida al alumno.
+
+> La 2.11 compila, pasa los 468 tests unitarios y Lint (0 errores / 80 avisos). La entrega después de `duedate` está verificada en dispositivo real; quedan pendientes de comprobación manual una exportación con un curso grande, la apertura de HTML/PDF/ZIP con sus apps correspondientes y el cambio visual de la foto de iPasen (con foto y sin foto).
 
 ## 🆕 Novedades de la 2.10
 
@@ -99,7 +114,7 @@ La versión **2.8** transforma la apariencia de la app y renueva los avisos:
 La versión **2.7** añade las cinco funciones que faltaban para seguir el curso desde el móvil:
 
 - 📊 **Notas del curso**: pantalla nueva con la nota total y una fila por actividad, agrupadas por unidad con cabeceras en verde y en el orden real del curso. Las tareas se abren con un toque y la pantalla se actualiza con *pull-to-refresh*. (En la 2.8 se retiró el feedback de cada fila; el detalle de la tarea sigue mostrando la corrección.)
-- 🧑‍🏫 **Corrección de tareas**: el detalle de una tarea muestra el comentario del profesor y los archivos que adjunta a la corrección, listos para descargar.
+- 🧑‍🏫 **Corrección de tareas**: el detalle de una tarea muestra el comentario del profesor y los archivos que adjunta a la corrección, que se abren en el WebView o con la app externa según su tipo.
 - ✅ **Finalización de actividades**: icono de estado en cada módulo del curso. Las actividades manuales se marcan o desmarcan con un toque; al abrir un módulo se avisa a Moodle para que cuenten las de finalización automática por «ver».
 - 📖 **Páginas y libros**: lectura nativa del contenido (HTML) de los módulos de tipo *Página* y *Libro* (capítulos incluidos).
 - 🌐 **Lecciones, consultas, H5P…**: se muestran en una pantalla informativa con el nombre y la descripción del módulo.
@@ -124,7 +139,7 @@ El proyecto sigue **Clean Architecture** con **MVVM** en la capa de UI.
 flowchart TD
     UI["<b>UI (Android)</b><br/>Fragments · Activities · ViewModels · Adapters · themes · Snackbar"]
     DOMAIN["<b>domain/</b><br/>model · repository (contratos) · usecase · rules"]
-    DATA["<b>data/</b><br/>Room · cachés (horario, perfil, notas) · sesión · favoritos · descargas · web · update"]
+    DATA["<b>data/</b><br/>Room · cachés (horario, perfil, notas) · sesión · favoritos · exportación · web · update"]
     API["<b>api/</b><br/>CAS · Moodle · Pasen"]
 
     UI -->|"contratos de domain"| DOMAIN
@@ -133,7 +148,7 @@ flowchart TD
 ```
 
 - **`domain/`**: contratos de negocio (modelos, repositorios, casos de uso). Kotlin puro: no depende de Android, `api/`, `data/` ni `ui/`.
-- **`data/`**: implementaciones de los contratos de dominio: persistencia local (Room, `SharedPreferences`), sesión, favoritos, descargas con `DownloadManager`, sesión web para el `WebView` y actualizador/instalador de APK.
+- **`data/`**: implementaciones de los contratos de dominio: persistencia local (Room, `SharedPreferences`), sesión, favoritos, exportación de cursos a ZIP, sesión web para el `WebView` y actualizador/instalador de APK.
 - **`api/`**: clientes HTTP de los proveedores (CAS, Moodle, Pasen). Un paquete por proveedor.
 - **`ui/`**: pantallas, ViewModels, adapters y utilidades de vista. Solo importa `domain/`; nunca `data/` ni `api/`.
 - **`inyectores/`**: módulos de Hilt.
@@ -146,7 +161,7 @@ Reglas que se respetan en todo el proyecto:
 - **`ui/` → `domain/`**: los ViewModels dependen de casos de uso, no de repositorios, y no tienen `Context`; emiten eventos con `@StringRes` y la vista resuelve el texto.
 - **`domain/` aislado**: sin `android.*`, `api.*`, `data.*` ni `ui.*` (solo tipos JVM como `java.io.File`).
 - **`data/` y `api/`**: implementan contratos de `domain/` y nunca importan `ui/`.
-- **Plataforma en su capa**: `DownloadManager`, `FileProvider`, `Intent`, `CookieManager` y `AlarmManager` viven en `data/` o `notifications/`; diálogos, avisos Snackbar y `WebView`, en `ui/`.
+- **Plataforma en su capa**: `FileProvider`, `Intent`, `CookieManager` y `AlarmManager` viven en `data/` o `notifications/`; diálogos, avisos Snackbar y `WebView`, en `ui/`.
 
 ---
 
@@ -212,7 +227,7 @@ La app maneja datos sensibles, así que conviene explicar cómo se tratan:
 
 - **Credenciales de la Junta**: se guardan **cifradas** en el dispositivo con **AES-256-GCM**, con una clave que vive dentro del **Android Keystore** y nunca sale de él (`KeystoreCipher`). Se borran al hacer logout o si la Junta las rechaza (un error 5xx de la Junta **no** cuenta como rechazo).
 - **Tokens de Moodle**: se guardan cifrados del mismo modo. Son revocables y de corta duración. Al subir archivos, el token viaja en el cuerpo de la petición, nunca en la URL; al cargar el avatar, solo se añade si la imagen está alojada en el propio servidor de Moodle, nunca en un CDN externo.
-- **Cachés de horario, perfil y calificaciones**: se indexan por `username` de la Junta, en `SharedPreferences`. No contienen credenciales, pero sí datos personales (centro, fecha de nacimiento, notas…), por eso **se borran al cerrar sesión**. La preferencia de tema y el icono pendiente se guardan en un fichero aparte (`app_settings`) y no contienen datos personales.
+- **Cachés de horario, perfil y calificaciones**: se indexan por `username` de la Junta, en `SharedPreferences`. No contienen credenciales, pero sí datos personales (centro, fecha de nacimiento, notas…), por eso **se borran al cerrar sesión**. La foto de iPasen se guarda aparte en la caché interna (`cacheDir/pasen_avatars/`) y también se elimina al cerrar sesión. La preferencia de tema y el icono pendiente se guardan en un fichero aparte (`app_settings`) y no contienen datos personales.
 - **Bloqueo biométrico**: la preferencia se guarda en `imoodle_biometric_prefs` (SharedPrefs) y se desactiva al hacer logout. La app puede arrancar ya bloqueada si la huella estaba activa. El diálogo de confirmación del perfil no dispara un bloqueo falso aunque se tarde más de 5 segundos en autenticar.
 - **Cursos favoritos**: se guardan **solo en el dispositivo** (`SharedPreferences`), sin enviar datos a ningún servidor externo.
 - **Datos de cursos, tareas y calendario**: se guardan en Room y se borran al hacer logout.
@@ -239,11 +254,11 @@ app/src/main/java/onion/gh0st/iMoodle/
 ├── data/             Implementaciones de los contratos de dominio
 │   ├── auth/         Cifrado con Keystore y almacenes de tokens y credenciales
 │   ├── favourites/   Almacenamiento local de cursos favoritos (SharedPreferences)
-│   ├── files/        Descargas con DownloadManager (AndroidFileDownloader)
+│   ├── files/        Exportación a ZIP y caché para abrir archivos fuera (AndroidCourseArchiveWriter, AndroidCourseFileCache, AndroidExternalFileOpener)
 │   ├── local/        Room (DAOs, entidades, migraciones)
 │   ├── pasen/        Caché de calificaciones de iPasen por usuario
 │   ├── schedule/     Caché de horario por usuario
-│   ├── session/      Sesión, caché de usuario y perfil (el limpiador de logout está en local/)
+│   ├── session/      Sesión, caché de usuario y perfil (incluida la foto de iPasen; el limpiador de logout está en local/)
 │   ├── update/       Releases de GitHub, descarga del APK e instalación con FileProvider
 │   └── web/          Traducción de la sesión viva a un modelo de dominio para el WebView
 │                     y renovación de cookies CAS con TTL (DefaultWebCookieRefresher)
@@ -258,7 +273,7 @@ app/src/main/java/onion/gh0st/iMoodle/
     ├── calendar/     CalendarViewModel (programa alarmas, sin permisos)
     ├── common/       ThemedActivity, ThemePalettes, SnackbarExtensions, ViewExtensions
     ├── courses/list/ CourseAdapter con estrella y CoursesViewModel con favoritos
-    ├── files/        FileDownloadDialog (la descarga vive en data/)
+    ├── files/        CourseFilesFragment, adapter y CourseFileOpener (WebView o app externa)
     ├── forum/        list/ (discusiones) y discussion/ (posts)
     ├── glossary/     GlossaryFragment, GlossaryAdapter y GlossaryEntryDialog (alta y edición)
     ├── grades/       GradesFragment, GradesViewModel y GradesAdapter (notas del curso)

@@ -24,6 +24,9 @@ import onion.gh0st.iMoodle.api.pasen.repository.PasenUserProfileRepository
 import onion.gh0st.iMoodle.data.auth.EncryptedCredentialsStore
 import onion.gh0st.iMoodle.data.auth.EncryptedTokenStore
 import onion.gh0st.iMoodle.data.auth.SharedPrefsBiometricLockRepository
+import onion.gh0st.iMoodle.data.files.AndroidCourseArchiveWriter
+import onion.gh0st.iMoodle.data.files.AndroidCourseFileCache
+import onion.gh0st.iMoodle.data.files.AndroidExternalFileOpener
 import onion.gh0st.iMoodle.data.files.AndroidFileDownloader
 import onion.gh0st.iMoodle.data.favourites.LocalFavouritesRepository
 import onion.gh0st.iMoodle.data.session.DefaultSessionRepository
@@ -38,6 +41,9 @@ import onion.gh0st.iMoodle.domain.repository.calendar.CalendarRepository
 import onion.gh0st.iMoodle.domain.repository.completion.CompletionRepository
 import onion.gh0st.iMoodle.domain.repository.course.CourseRepository
 import onion.gh0st.iMoodle.domain.repository.course.FavouritesRepository
+import onion.gh0st.iMoodle.domain.repository.file.CourseArchiveWriter
+import onion.gh0st.iMoodle.domain.repository.file.CourseFileCache
+import onion.gh0st.iMoodle.domain.repository.file.ExternalFileOpener
 import onion.gh0st.iMoodle.domain.repository.file.FileDownloader
 import onion.gh0st.iMoodle.domain.repository.forum.ForumRepository
 import onion.gh0st.iMoodle.domain.repository.glossary.GlossaryRepository
@@ -101,11 +107,40 @@ abstract class DataModule {
     abstract fun bindSessionRepository(impl: DefaultSessionRepository): SessionRepository
 
     /**
-     * Vincula el contrato [FileDownloader] con la implementación basada
-     * en el `DownloadManager` del sistema.
+     * Vincula el contrato [CourseArchiveWriter] con la implementación
+     * que descarga los archivos y construye el ZIP de exportación.
      */
     @Binds @Singleton
-    abstract fun bindFileDownloader(impl: AndroidFileDownloader): FileDownloader
+    abstract fun bindCourseArchiveWriter(
+        impl: AndroidCourseArchiveWriter,
+    ): CourseArchiveWriter
+
+    /**
+     * Vincula el contrato [CourseFileCache] con la implementación que
+     * descarga los archivos no renderizables a la caché temporal.
+     */
+    @Binds @Singleton
+    abstract fun bindCourseFileCache(
+        impl: AndroidCourseFileCache,
+    ): CourseFileCache
+
+    /**
+     * Vincula el contrato [ExternalFileOpener] con la implementación
+     * que entrega el archivo a una app externa mediante `FileProvider`.
+     */
+    @Binds @Singleton
+    abstract fun bindExternalFileOpener(
+        impl: AndroidExternalFileOpener,
+    ): ExternalFileOpener
+
+    /**
+     * Vincula el contrato [FileDownloader] con la implementación que
+     * guarda los archivos en Descargas mediante `DownloadManager`.
+     */
+    @Binds @Singleton
+    abstract fun bindFileDownloader(
+        impl: AndroidFileDownloader,
+    ): FileDownloader
 
     /**
      * Vincula el contrato [CourseRepository] con su implementación real,

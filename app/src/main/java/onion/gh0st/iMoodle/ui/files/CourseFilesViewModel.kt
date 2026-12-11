@@ -16,8 +16,10 @@ import onion.gh0st.iMoodle.R
 import onion.gh0st.iMoodle.core.Logging
 import onion.gh0st.iMoodle.core.runCatchingCancellable
 import onion.gh0st.iMoodle.domain.model.course.CourseFile
+import onion.gh0st.iMoodle.domain.model.course.CourseFileOpenException
 import onion.gh0st.iMoodle.domain.usecase.course.GetCourseFiles
 import onion.gh0st.iMoodle.domain.usecase.file.DownloadCourseFile
+import onion.gh0st.iMoodle.domain.usecase.file.OpenCourseFileExternally
 import javax.inject.Inject
 import onion.gh0st.iMoodle.ui.common.FragmentArgs
 
@@ -67,14 +69,18 @@ sealed interface CourseFilesUiEvent {
     ) : CourseFilesUiEvent
 
     /**
-     * La descarga de un archivo se ha encolado correctamente.
+     * Se está preparando un archivo para abrirlo con otra app.
      *
      * @property fileName Nombre del archivo, para el aviso al usuario.
      */
-    data class DownloadStarted(val fileName: String) : CourseFilesUiEvent
+    data class OpeningFile(val fileName: String) : CourseFilesUiEvent
 
-    /** No se pudo encolar la descarga (sin sesión o error del sistema). */
-    data object DownloadFailed : CourseFilesUiEvent
+    /**
+     * Se ha encolado la descarga de un archivo en el gestor del sistema.
+     *
+     * @property fileName Nombre del archivo, para el aviso al usuario.
+     */
+    data class DownloadingFile(val fileName: String) : CourseFilesUiEvent
 }
 
 /**
@@ -90,18 +96,24 @@ sealed interface CourseFilesUiEvent {
  *
  * ## Dependencias
  *
- * Solo depende del caso de uso `GetCourseFiles`, que encapsula el
- * filtrado por módulo. El ViewModel no sabe cómo se estructuran las
- * secciones del curso: solo pide "los archivos del módulo X".
+ * Dos casos de uso: `GetCourseFiles`, que encapsula el filtrado por
+ * módulo, y `OpenCourseFileExternally`, que descarga y abre fuera los
+ * archivos que el WebView no puede renderizar. El ViewModel no sabe
+ * cómo se estructuran las secciones del curso: solo pide "los archivos
+ * del módulo X".
  *
  * @param savedStateHandle Handle con `COURSE_ID` y `MODULE_ID`.
  * @param getCourseFiles Caso de uso que resuelve los archivos.
- * @param downloadCourseFile Caso de uso para descargar un archivo.
+ * @param openCourseFileExternally Caso de uso para descargar y abrir
+ *   fuera los archivos que el WebView no puede renderizar.
+ * @param downloadCourseFile Caso de uso para guardar un archivo en el
+ *   almacenamiento del dispositivo.
  */
 @HiltViewModel
 class CourseFilesViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val getCourseFiles: GetCourseFiles,
+    private val openCourseFileExternally: OpenCourseFileExternally,
     private val downloadCourseFile: DownloadCourseFile,
 ) : ViewModel() {
 
@@ -131,6 +143,12 @@ class CourseFilesViewModel @Inject constructor(
     /** Eventos de un solo uso, expuestos como `Flow`. */
     val events: Flow<CourseFilesUiEvent> = _events.receiveAsFlow()
 
+    /** Evita lanzar dos aperturas externas simultáneas. */
+    private var isOpeningFile = false
+
+    /** Evita encolar dos descargas simultáneas. */
+    private var isDownloadingFile = false
+
     /**
      * Bloque de inicialización. Se ejecuta al construir el
      * ViewModel.
@@ -150,6 +168,73 @@ class CourseFilesViewModel @Inject constructor(
      * - Desde el pull-to-refresh del Fragment.
      */
     fun refresh() = loadFiles()
+
+    /**
+     * Descarga [file] a la caché y lo abre con una app externa.
+     *
+     * ## Cuándo se llama
+     *
+     * Solo para archivos que el WebView no puede renderizar (PDF,
+     * ZIP, DOCX…). `CourseFileOpener` ya ha decidido que este archivo
+     * no va al WebView.
+     *
+     * @param file Archivo pulsado.
+     */
+    fun openFileExternally(file: CourseFile) {
+        if (isOpeningFile) return
+        isOpeningFile = true
+        viewModelScope.launch {
+            try {
+                _events.send(CourseFilesUiEvent.OpeningFile(file.fileName))
+                openCourseFileExternally(file).onFailure { exception ->
+                    Logging.logError(TAG, "openFileExternally", exception)
+                    _events.send(
+                        CourseFilesUiEvent.ShowError(
+                            messageResId = if (exception is CourseFileOpenException.NoCompatibleApp) {
+                                R.string.toast_no_app_to_open
+                            } else {
+                                R.string.toast_file_open_error
+                            },
+                        ),
+                    )
+                }
+            } finally {
+                isOpeningFile = false
+            }
+        }
+    }
+
+    /**
+     * Encola la descarga de [file] en el gestor del sistema.
+     *
+     * ## Cuándo se llama
+     *
+     * Cuando el usuario elige "Descargar archivo" en el diálogo de
+     * acciones. No descarga a la caché: el archivo queda en Descargas
+     * para que el usuario lo conserve.
+     *
+     * @param file Archivo que se quiere descargar.
+     */
+    fun downloadFile(file: CourseFile) {
+        if (isDownloadingFile) return
+        isDownloadingFile = true
+        viewModelScope.launch {
+            try {
+                downloadCourseFile(file)
+                    .onSuccess {
+                        _events.send(CourseFilesUiEvent.DownloadingFile(file.fileName))
+                    }
+                    .onFailure { exception ->
+                        Logging.logError(TAG, "downloadFile", exception)
+                        _events.send(
+                            CourseFilesUiEvent.ShowError(R.string.toast_download_error),
+                        )
+                    }
+            } finally {
+                isDownloadingFile = false
+            }
+        }
+    }
 
     // --- Métodos internos ---
 
@@ -205,31 +290,6 @@ class CourseFilesViewModel @Inject constructor(
      * anterior visible mientras llega la nueva (evita el parpadeo).
      */
     private fun setLoading() = _state.update { it.copy(isLoading = true) }
-
-    /**
-     * Descarga un archivo del módulo.
-     *
-     * ## Qué hace
-     *
-     * Delega en [DownloadCourseFile] (que comprueba la sesión) y emite
-     * el evento necesario para que la pantalla informe al usuario.
-     *
-     * ## Cuándo se llama
-     *
-     * Cuando el usuario confirma en el diálogo de descarga.
-     *
-     * @param file Archivo a descargar.
-     */
-    fun downloadFile(file: CourseFile) {
-        viewModelScope.launch {
-            downloadCourseFile(file)
-                .onSuccess { _events.send(CourseFilesUiEvent.DownloadStarted(file.fileName)) }
-                .onFailure { exception ->
-                    Logging.logError(TAG, "downloadFile", exception)
-                    _events.send(CourseFilesUiEvent.DownloadFailed)
-                }
-        }
-    }
 
     private companion object {
         /** Etiqueta de logcat para `Logging.logError`. */

@@ -116,6 +116,7 @@ class MoodleCourseRepositoryTest {
         assertEquals("$fileUrl?token=test_token", file.fileUrl)
         assertEquals(1024L, file.fileSize)
         assertEquals("application/pdf", file.mimeType)
+        assertEquals("/tema 1/", file.filePath)
     }
 
     // --- getUrlExternalUrl ---
@@ -276,7 +277,8 @@ class MoodleCourseRepositoryTest {
                     "contents": [
                       {
                         "filename": "apuntes.pdf", "fileurl": "http://example.com/apuntes.pdf",
-                        "filesize": 1024, "mimetype": "application/pdf", "timemodified": 1700000000
+                        "filesize": 1024, "mimetype": "application/pdf", "timemodified": 1700000000,
+                        "filepath": "/tema 1/"
                       }
                     ]
                   }

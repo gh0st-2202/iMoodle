@@ -9,14 +9,18 @@ import onion.gh0st.iMoodle.R
 import onion.gh0st.iMoodle.domain.model.auth.AuthException
 import onion.gh0st.iMoodle.domain.model.assignment.AssignmentDetail
 import onion.gh0st.iMoodle.domain.model.assignment.SubmissionComment
+import onion.gh0st.iMoodle.domain.model.course.CourseFile
 import onion.gh0st.iMoodle.domain.usecase.assignment.DeleteAssignmentSubmission
 import onion.gh0st.iMoodle.domain.usecase.assignment.GetAssignmentDetail
 import onion.gh0st.iMoodle.domain.usecase.assignment.ManageSubmissionComments
 import onion.gh0st.iMoodle.domain.usecase.assignment.SubmitAssignment
 import onion.gh0st.iMoodle.domain.usecase.file.DownloadCourseFile
+import onion.gh0st.iMoodle.domain.usecase.file.OpenCourseFileExternally
 import onion.gh0st.iMoodle.domain.usecase.session.ObserveSession
 import onion.gh0st.iMoodle.fakes.FakeAssignmentRepository
 import onion.gh0st.iMoodle.fakes.FakeAssignmentSubmissionRepository
+import onion.gh0st.iMoodle.fakes.FakeCourseFileCache
+import onion.gh0st.iMoodle.fakes.FakeExternalFileOpener
 import onion.gh0st.iMoodle.fakes.FakeFileDownloader
 import onion.gh0st.iMoodle.fakes.FakeSessionRepository
 import onion.gh0st.iMoodle.fakes.FakeSubmissionCommentsRepository
@@ -53,6 +57,8 @@ class AssignmentDetailViewModelTest {
     private val commentsRepo = FakeSubmissionCommentsRepository()
     private val sessionRepo = FakeSessionRepository(TestSessions.active())
     private val observeSession = ObserveSession(sessionRepo)
+    private val fileCache = FakeCourseFileCache()
+    private val fileOpener = FakeExternalFileOpener()
     private val fileDownloader = FakeFileDownloader()
 
     /**
@@ -79,7 +85,11 @@ class AssignmentDetailViewModelTest {
             submitAssignment = SubmitAssignment(submissionRepo),
             deleteAssignmentSubmission = DeleteAssignmentSubmission(submissionRepo),
             manageSubmissionComments = ManageSubmissionComments(commentsRepo),
-            downloadCourseFile = DownloadCourseFile(observeSession, fileDownloader),
+            openCourseFileExternally = OpenCourseFileExternally(fileCache, fileOpener),
+            downloadCourseFile = DownloadCourseFile(
+                observeSession = observeSession,
+                fileDownloader = fileDownloader,
+            ),
         )
     }
 
@@ -255,6 +265,31 @@ class AssignmentDetailViewModelTest {
         vm.deleteComment(7)
 
         assertEquals(listOf(7), commentsRepo.deletedCommentIds)
+    }
+
+    @Test
+    fun `download file enqueues it in the system downloader`() = runTest {
+        fakeRepo.assignmentDetail = detail(id = 42)
+        val vm = createViewModel()
+        val file = CourseFile(
+            fileName = "apuntes.pdf",
+            fileUrl = "https://example.com/apuntes.pdf?token=x",
+            fileSize = 1024,
+            mimeType = "application/pdf",
+            timeModified = 0,
+        )
+
+        vm.events.test {
+            vm.downloadFile(file)
+            assertEquals(
+                AssignmentDetailUiEvent.DownloadingFile("apuntes.pdf"),
+                awaitItem(),
+            )
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        assertEquals(1, fileDownloader.downloadCalls)
+        assertEquals(file, fileDownloader.lastFile)
     }
 
     /**

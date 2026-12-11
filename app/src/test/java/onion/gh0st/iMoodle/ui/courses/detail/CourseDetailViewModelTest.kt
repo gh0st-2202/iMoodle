@@ -1,27 +1,37 @@
 package onion.gh0st.iMoodle.ui.courses.detail
 
 import androidx.lifecycle.SavedStateHandle
+import app.cash.turbine.test
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import onion.gh0st.iMoodle.MainDispatcherRule
+import onion.gh0st.iMoodle.domain.model.course.CourseArchive
 import onion.gh0st.iMoodle.domain.model.course.CourseContent
+import onion.gh0st.iMoodle.domain.model.course.CourseFile
 import onion.gh0st.iMoodle.domain.model.course.CourseModule
 import onion.gh0st.iMoodle.domain.model.course.ModuleType
+import onion.gh0st.iMoodle.domain.usecase.course.ExportCourse
 import onion.gh0st.iMoodle.domain.usecase.course.GetCourseContents
 import onion.gh0st.iMoodle.domain.usecase.course.GetUrlExternalUrl
 import onion.gh0st.iMoodle.domain.usecase.course.ManageModuleCompletion
 import onion.gh0st.iMoodle.domain.usecase.file.DownloadCourseFile
+import onion.gh0st.iMoodle.domain.usecase.file.OpenCourseFileExternally
 import onion.gh0st.iMoodle.domain.usecase.session.ObserveSession
 import onion.gh0st.iMoodle.fakes.FakeCompletionRepository
+import onion.gh0st.iMoodle.fakes.FakeCourseArchiveWriter
+import onion.gh0st.iMoodle.fakes.FakeCourseFileCache
 import onion.gh0st.iMoodle.fakes.FakeCourseRepository
+import onion.gh0st.iMoodle.fakes.FakeExternalFileOpener
 import onion.gh0st.iMoodle.fakes.FakeFileDownloader
 import onion.gh0st.iMoodle.fakes.FakeSessionRepository
 import onion.gh0st.iMoodle.fakes.TestSessions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.io.File
 
 /**
  * Tests de [CourseDetailViewModel].
@@ -34,7 +44,10 @@ class CourseDetailViewModelTest {
 
     private val fakeRepo = FakeCourseRepository()
     private val completionRepo = FakeCompletionRepository()
-    private val observeSession = ObserveSession(FakeSessionRepository(TestSessions.active()))
+    private val archiveWriter = FakeCourseArchiveWriter()
+    private val fileCache = FakeCourseFileCache()
+    private val fileOpener = FakeExternalFileOpener()
+    private val sessionRepo = FakeSessionRepository(TestSessions.active())
     private val fileDownloader = FakeFileDownloader()
 
     private fun createViewModel(courseId: Int = 42): CourseDetailViewModel {
@@ -43,8 +56,13 @@ class CourseDetailViewModelTest {
             savedStateHandle = savedState,
             getCourseContents = GetCourseContents(fakeRepo),
             getUrlExternalUrl = GetUrlExternalUrl(fakeRepo),
-            downloadCourseFile = DownloadCourseFile(observeSession, fileDownloader),
             manageModuleCompletion = ManageModuleCompletion(completionRepo),
+            exportCourse = ExportCourse(GetCourseContents(fakeRepo), archiveWriter),
+            openCourseFileExternally = OpenCourseFileExternally(fileCache, fileOpener),
+            downloadCourseFile = DownloadCourseFile(
+                observeSession = ObserveSession(sessionRepo),
+                fileDownloader = fileDownloader,
+            ),
         )
     }
 
@@ -184,6 +202,52 @@ class CourseDetailViewModelTest {
         assertFalse(vm.currentModule(id = 3).isCompleted)
     }
 
+    @Test
+    fun `startExport publishes the generated archive`() = runTest {
+        fakeRepo.courseContents = listOf(
+            section(
+                id = 1,
+                name = "UD1",
+                module(
+                    id = 1,
+                    modname = "resource",
+                    files = listOf(file("apuntes.pdf")),
+                ),
+            ),
+        )
+        val archive = CourseArchive(
+            file = File("curso.zip"),
+            fileName = "curso.zip",
+            fileCount = 1,
+            skippedCount = 0,
+        )
+        archiveWriter.result = Result.success(archive)
+        val vm = createViewModel()
+
+        vm.startExport("Curso")
+
+        assertEquals(archive, vm.state.value.exportedArchive)
+        assertNull(vm.state.value.exportProgress)
+    }
+
+    @Test
+    fun `download file enqueues it in the system downloader`() = runTest {
+        val vm = createViewModel()
+        val file = file("apuntes.pdf")
+
+        vm.events.test {
+            vm.downloadFile(file)
+            assertEquals(
+                CourseDetailUiEvent.DownloadingFile("apuntes.pdf"),
+                awaitItem(),
+            )
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        assertEquals(1, fileDownloader.downloadCalls)
+        assertEquals(file, fileDownloader.lastFile)
+    }
+
     private fun CourseDetailViewModel.currentModule(id: Int): CourseModule =
         state.value.items
             .filterIsInstance<CourseDetailItem.Module>()
@@ -201,6 +265,7 @@ class CourseDetailViewModelTest {
         modname: String,
         description: String? = null,
         completionMode: Int = 0,
+        files: List<CourseFile> = emptyList(),
     ) = CourseModule(
         id = id,
         instance = id,
@@ -208,7 +273,15 @@ class CourseDetailViewModelTest {
         modname = modname,
         url = null,
         description = description,
-        files = emptyList(),
+        files = files,
         completionMode = completionMode,
+    )
+
+    private fun file(name: String) = CourseFile(
+        fileName = name,
+        fileUrl = "https://example.com/$name?token=x",
+        fileSize = 1024,
+        mimeType = "application/pdf",
+        timeModified = 0,
     )
 }

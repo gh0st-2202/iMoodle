@@ -1,7 +1,10 @@
 package onion.gh0st.iMoodle.ui.courses.detail
 
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.commit
 import androidx.fragment.app.viewModels
@@ -11,10 +14,15 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import onion.gh0st.iMoodle.R
+import onion.gh0st.iMoodle.core.runCatchingCancellable
 import onion.gh0st.iMoodle.databinding.FragmentCourseDetailBinding
+import onion.gh0st.iMoodle.domain.model.course.CourseArchive
 import onion.gh0st.iMoodle.domain.model.course.CourseFile
 import onion.gh0st.iMoodle.domain.model.course.CourseModule
 import onion.gh0st.iMoodle.domain.model.course.ModuleType
@@ -26,8 +34,9 @@ import onion.gh0st.iMoodle.ui.common.WebUrls
 import onion.gh0st.iMoodle.ui.web.WebLinks
 import onion.gh0st.iMoodle.ui.common.applySystemBarsInsets
 import onion.gh0st.iMoodle.ui.common.showToast
+import onion.gh0st.iMoodle.ui.files.CourseFileActionDialog
+import onion.gh0st.iMoodle.ui.files.CourseFileOpener
 import onion.gh0st.iMoodle.ui.files.CourseFilesFragment
-import onion.gh0st.iMoodle.ui.files.FileDownloadDialog
 import onion.gh0st.iMoodle.ui.forum.list.ForumFragment
 import onion.gh0st.iMoodle.ui.glossary.GlossaryFragment
 import onion.gh0st.iMoodle.ui.grades.GradesFragment
@@ -41,8 +50,8 @@ import onion.gh0st.iMoodle.ui.wiki.WikiFragment
  * Desde aquí se navega a las pantallas de detalle (tarea, carpeta,
  * foro, glosario, wiki, módulo genérico) en `R.id.detail_container`, el
  * contenedor que `MainActivity` superpone al `ViewPager2`. Los enlaces se
- * abren en el navegador del sistema y los recursos se descargan tras
- * confirmar.
+ * abren en el navegador del sistema y los recursos en el WebView
+ * autenticado.
  * Se crea con [newInstance]; la lógica vive en [CourseDetailViewModel].
  */
 @AndroidEntryPoint
@@ -51,6 +60,24 @@ class CourseDetailFragment : Fragment(R.layout.fragment_course_detail) {
     private var courseName: String = ""
 
     private val viewModel: CourseDetailViewModel by viewModels()
+
+    /**
+     * Indica si el diálogo de resultado de exportación ya está en
+     * pantalla, para no abrirlo varias veces con cada emisión del
+     * estado.
+     */
+    private var exportResultDialogShown: Boolean = false
+
+    /**
+     * Selector de destino para guardar el ZIP exportado.
+     *
+     * Usa el selector de documentos del sistema (`SAF`), así que
+     * funciona en todas las versiones soportadas sin pedir permisos de
+     * almacenamiento.
+     */
+    private val saveArchiveLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri -> onArchiveDestinationChosen(uri) }
 
     companion object {
         /**
@@ -102,6 +129,11 @@ class CourseDetailFragment : Fragment(R.layout.fragment_course_detail) {
                     true
                 }
 
+                R.id.action_course_export -> {
+                    confirmExportCourse()
+                    true
+                }
+
                 else -> false
             }
         }
@@ -119,6 +151,27 @@ class CourseDetailFragment : Fragment(R.layout.fragment_course_detail) {
             )
             addToBackStack(null)
         }
+    }
+
+    /**
+     * Pide confirmación antes de exportar el curso completo.
+     *
+     * ## Por qué confirmar
+     *
+     * Porque la exportación descarga todos los archivos del curso y
+     * puede consumir bastantes datos y tiempo. El aviso lo deja claro
+     * antes de empezar.
+     */
+    private fun confirmExportCourse() {
+        if (viewModel.state.value.exportProgress != null) return
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.dialog_export_title)
+            .setMessage(R.string.dialog_export_message)
+            .setPositiveButton(R.string.action_export) { _, _ ->
+                viewModel.startExport(courseName)
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
     }
 
     /**
@@ -148,8 +201,8 @@ class CourseDetailFragment : Fragment(R.layout.fragment_course_detail) {
     }
 
     /**
-     * Pinta cada nuevo estado (lista, indicador de carga y chips de filtro) y
-     * muestra un aviso si la carga del curso falla.
+     * Pinta cada nuevo estado (lista, indicador de carga, chips de filtro y
+     * progreso de exportación) y muestra un aviso si la carga del curso falla.
      *
      * Los chips solo se reconstruyen cuando cambia la lista de secciones, y se
      * marcan según la sección que el ViewModel tiene seleccionada, de modo que
@@ -173,23 +226,157 @@ class CourseDetailFragment : Fragment(R.layout.fragment_course_detail) {
                             previousSections = state.sections
                             populateChips(binding.chipGroupSections, state.sections, state.selectedSection)
                         }
+                        renderExportProgress(binding, state)
+                        state.exportedArchive?.let { archive -> showExportResultDialog(archive) }
                     }
                 }
                 launch {
                     viewModel.events.collect { event ->
                         when (event) {
                             CourseDetailUiEvent.LoadFailed -> showToast(R.string.error_unexpected)
-                            is CourseDetailUiEvent.DownloadStarted ->
-                                showToast(R.string.toast_downloading, event.fileName)
-                            CourseDetailUiEvent.DownloadFailed ->
-                                showToast(R.string.toast_download_error)
                             CourseDetailUiEvent.CompletionUpdated ->
                                 showToast(R.string.toast_completion_updated)
                             CourseDetailUiEvent.CompletionFailed ->
                                 showToast(R.string.error_completion_update)
+                            CourseDetailUiEvent.ExportNoFiles ->
+                                showToast(R.string.error_export_no_files, longDuration = true)
+                            CourseDetailUiEvent.ExportFailed ->
+                                showToast(R.string.toast_export_error, longDuration = true)
+                            is CourseDetailUiEvent.OpeningFile ->
+                                showToast(R.string.toast_opening_file, event.fileName)
+                            is CourseDetailUiEvent.DownloadingFile ->
+                                showToast(R.string.toast_downloading, event.fileName)
+                            CourseDetailUiEvent.OpenFileFailed ->
+                                showToast(R.string.toast_file_open_error, longDuration = true)
+                            CourseDetailUiEvent.DownloadFailed ->
+                                showToast(R.string.toast_download_error, longDuration = true)
+                            CourseDetailUiEvent.NoAppToOpen ->
+                                showToast(R.string.toast_no_app_to_open, longDuration = true)
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * Refleja el progreso de la exportación en la barra superior.
+     *
+     * Mientras se prepara el plan de carpetas no se conoce el total de
+     * archivos; en ese momento la barra se muestra indeterminada.
+     *
+     * @param binding Vistas de la pantalla.
+     * @param state Estado actual de la pantalla.
+     */
+    private fun renderExportProgress(
+        binding: FragmentCourseDetailBinding,
+        state: CourseDetailUiState,
+    ) {
+        val progress = state.exportProgress
+        binding.progressExport.isVisible = progress != null
+        binding.txtExportStatus.isVisible = progress != null
+        if (progress == null) return
+
+        if (progress.totalFiles <= 0) {
+            binding.progressExport.isIndeterminate = true
+            binding.txtExportStatus.text = getString(R.string.export_progress_preparing)
+        } else {
+            binding.progressExport.isIndeterminate = false
+            binding.progressExport.max = progress.totalFiles
+            binding.progressExport.setProgressCompat(progress.completedFiles, true)
+            binding.txtExportStatus.text = resources.getQuantityString(
+                R.plurals.export_progress,
+                progress.totalFiles,
+                progress.completedFiles,
+                progress.totalFiles,
+            )
+        }
+    }
+
+    /**
+     * Muestra el diálogo con el resultado de la exportación.
+     *
+     * Ofrece guardar el ZIP con el selector de documentos del sistema.
+     * Si el usuario lo cierra, se borra el fichero temporal.
+     *
+     * @param archive ZIP generado y pendiente de guardar.
+     */
+    private fun showExportResultDialog(archive: CourseArchive) {
+        if (exportResultDialogShown) return
+        exportResultDialogShown = true
+        val message = buildString {
+            append(getString(R.string.dialog_export_done_message, archive.fileCount))
+            if (archive.skippedCount > 0) {
+                append("\n\n")
+                append(
+                    resources.getQuantityString(
+                        R.plurals.dialog_export_skipped,
+                        archive.skippedCount,
+                        archive.skippedCount,
+                    ),
+                )
+            }
+        }
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.dialog_export_done_title)
+            .setMessage(message)
+            .setPositiveButton(R.string.action_save) { _, _ ->
+                saveArchiveLauncher.launch(archive.fileName)
+            }
+            .setNegativeButton(R.string.action_close) { _, _ ->
+                exportResultDialogShown = false
+                viewModel.clearExportResult()
+            }
+            .setOnCancelListener {
+                exportResultDialogShown = false
+                viewModel.clearExportResult()
+            }
+            .show()
+    }
+
+    /**
+     * Copia el ZIP temporal al destino que el usuario ha elegido.
+     *
+     * ## Por qué se copia en segundo plano
+     *
+     * Porque un ZIP de un curso puede pesar bastante y bloquear el hilo
+     * principal. La copia se hace en `Dispatchers.IO`.
+     *
+     * ## Si el usuario cancela el selector
+     *
+     * Se vuelve a mostrar el diálogo de resultado para que pueda
+     * intentarlo otra vez o cerrarlo sin perder el ZIP.
+     *
+     * @param uri Destino elegido, o `null` si el usuario canceló.
+     */
+    private fun onArchiveDestinationChosen(uri: Uri?) {
+        val archive = viewModel.state.value.exportedArchive
+        if (archive == null) {
+            showToast(R.string.toast_export_save_error, longDuration = true)
+            return
+        }
+        if (uri == null) {
+            exportResultDialogShown = false
+            showExportResultDialog(archive)
+            return
+        }
+        val currentContext = context ?: return
+        viewLifecycleOwner.lifecycleScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                runCatchingCancellable {
+                    currentContext.contentResolver.openOutputStream(uri)?.use { output ->
+                        archive.file.inputStream().use { input -> input.copyTo(output) }
+                    } ?: error("No se pudo abrir el destino del ZIP")
+                }.isSuccess
+            }
+            if (saved) {
+                exportResultDialogShown = false
+                viewModel.clearExportResult()
+                showToast(R.string.toast_export_saved)
+            } else {
+                exportResultDialogShown = false
+                showToast(R.string.toast_export_save_error, longDuration = true)
+                showExportResultDialog(archive)
             }
         }
     }
@@ -287,13 +474,14 @@ class CourseDetailFragment : Fragment(R.layout.fragment_course_detail) {
     }
 
     /**
-     * Abre un recurso. Con un solo archivo lo descarga (tras confirmar); con
-     * varios lo abre como carpeta; sin archivos avisa al usuario.
+     * Abre un recurso. Con un solo archivo lo abre en el WebView
+     * autenticado; con varios lo abre como carpeta; sin archivos avisa
+     * al usuario.
      *
      * @param module Módulo de tipo recurso.
      */
     private fun openResource(module: CourseModule) = when {
-        module.files.size == 1 -> confirmAndDownload(module.files.first())
+        module.files.size == 1 -> openFile(module.files.first())
         module.files.size > 1 -> openFolder(module)
         else -> showToast(R.string.error_resource_no_files)
     }
@@ -455,16 +643,29 @@ class CourseDetailFragment : Fragment(R.layout.fragment_course_detail) {
     }
 
     /**
-     * Pide confirmación y delega la descarga en el ViewModel.
+     * Pregunta qué hacer con el archivo pulsado y ejecuta la acción
+     * elegida.
      *
-     * El ViewModel comprueba la sesión y encola la descarga; la
-     * pantalla solo muestra el diálogo y los avisos.
-     *
-     * @param file Archivo a descargar.
+     * @param file Archivo pulsado.
      */
-    private fun confirmAndDownload(file: CourseFile) {
-        FileDownloadDialog.show(requireContext(), file.fileName) {
-            viewModel.downloadFile(file)
+    private fun openFile(file: CourseFile) {
+        CourseFileActionDialog.show(
+            context = requireContext(),
+            file = file,
+            onOpen = { openFileInApp(file) },
+            onDownload = { viewModel.downloadFile(file) },
+        )
+    }
+
+    /**
+     * Abre un archivo del curso: HTML, texto e imágenes en el WebView;
+     * PDF, ZIP y documentos con una app externa.
+     *
+     * @param file Archivo pulsado.
+     */
+    private fun openFileInApp(file: CourseFile) {
+        CourseFileOpener.open(requireContext(), file) { externalFile ->
+            viewModel.openFileExternally(externalFile)
         }
     }
 

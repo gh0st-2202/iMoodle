@@ -2,6 +2,7 @@
 <androidx.coordinatorlayout.widget.CoordinatorLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/fondo_app">
@@ -37,6 +38,26 @@
                 app:selectionRequired="true"
                 app:singleSelection="true" />
         </HorizontalScrollView>
+
+        <com.google.android.material.progressindicator.LinearProgressIndicator
+            android:id="@+id/progress_export"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:visibility="gone"
+            app:indicatorColor="?attr/appAccent"
+            app:trackColor="@color/borde_input"
+            app:trackThickness="3dp" />
+
+        <TextView
+            android:id="@+id/txt_export_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingHorizontal="16dp"
+            android:paddingBottom="8dp"
+            android:textColor="@color/texto_secundario"
+            android:textSize="13sp"
+            android:visibility="gone"
+            tools:text="Exportando 3 de 10 archivos…" />
 
     </com.google.android.material.appbar.AppBarLayout>
 

@@ -1,8 +1,10 @@
 package onion.gh0st.iMoodle.api.pasen.repository
 
+import kotlinx.coroutines.CancellationException
 import onion.gh0st.iMoodle.api.pasen.network.PasenApiClient
 import onion.gh0st.iMoodle.api.pasen.network.PasenApiException
 import onion.gh0st.iMoodle.api.pasen.network.PasenStudentInfoParser
+import onion.gh0st.iMoodle.core.Logging
 import onion.gh0st.iMoodle.data.session.UserProfileCache
 import onion.gh0st.iMoodle.domain.model.session.User
 import onion.gh0st.iMoodle.domain.repository.session.CredentialsStore
@@ -17,9 +19,9 @@ import javax.inject.Singleton
  * ## Qué hace esta clase
  *
  * Enriquece el `User` de dominio con los datos personales que
- * proporciona Pasen (centro, fecha de nacimiento, edad, sexo). No
- * crea una entidad paralela: rellena campos opcionales del mismo
- * `User`.
+ * proporciona Pasen (centro, fecha de nacimiento, edad, sexo) y con
+ * la foto del alumno. No crea una entidad paralela: rellena campos
+ * opcionales del mismo `User`.
  *
  * ## Estrategia cache-first en tres niveles
  *
@@ -79,9 +81,12 @@ class PasenUserProfileRepository @Inject constructor(
      *    pantalla los cargó antes), se devuelve tal cual. **Cero
      *    red, cero disco**.
      * 2. Si hay caché en disco para el `username`, se rellena el
-     *    `User` con ella. **Cero red**, solo disco.
-     * 3. Si no hay caché, se hace login a Pasen, se piden los datos,
-     *    se guardan en caché y se devuelve el `User` enriquecido.
+     *    `User` con ella y con la foto cacheada. **Cero red**, solo
+     *    disco.
+     * 3. Si no hay caché (o es de una versión anterior y todavía no
+     *    se intentó bajar la foto), se hace login a Pasen, se piden
+     *    los datos y la imagen, se guardan en caché y se devuelve el
+     *    `User` enriquecido.
      *
      * ## Qué pasa si el `User` llega con datos parciales
      *
@@ -95,7 +100,7 @@ class PasenUserProfileRepository @Inject constructor(
      *
      * Con `forceRefresh = true` se saltan los pasos 1 y 2 y se va
      * directamente a Pasen, de modo que el *pull-to-refresh* del perfil
-     * obtiene datos frescos.
+     * obtiene datos y foto frescos.
      *
      * @param user Usuario a enriquecer.
      * @param forceRefresh `true` para ignorar la caché y consultar Pasen.
@@ -108,12 +113,16 @@ class PasenUserProfileRepository @Inject constructor(
 
         if (!forceRefresh) {
             userProfileCache.get(user.username)?.let { cachedProfile ->
-                return user.copy(
-                    centerName = cachedProfile.centerName,
-                    birthDate = cachedProfile.birthDate,
-                    age = cachedProfile.age,
-                    gender = cachedProfile.gender,
-                )
+                val avatarPath = userProfileCache.getAvatarPath(user.username)
+                if (avatarPath != null || cachedProfile.avatarChecked) {
+                    return user.copy(
+                        centerName = cachedProfile.centerName,
+                        birthDate = cachedProfile.birthDate,
+                        age = cachedProfile.age,
+                        gender = cachedProfile.gender,
+                        pasenProfileImagePath = avatarPath,
+                    )
+                }
             }
         }
 
@@ -154,14 +163,21 @@ class PasenUserProfileRepository @Inject constructor(
      * 6. Extrae los cuatro campos que interesan (`Fecha de
      *    nacimiento`, `Edad`, `Sexo` y el nombre del centro que viene
      *    en `info-session`).
-     * 7. Guarda en caché si los cuatro campos se han rellenado
-     *    correctamente.
-     * 8. Devuelve el `User` enriquecido.
+     * 7. Descarga la foto del alumno y la guarda en la caché local.
+     * 8. Guarda en caché los datos y el estado del avatar.
+     * 9. Devuelve el `User` enriquecido.
      *
      * ## Qué pasa si la sección "Datos Personales" no existe
      *
      * Se rellenan los cuatro campos con `"No disponible"`. Así la UI
      * muestra un mensaje claro en lugar de dejar los campos vacíos.
+     *
+     * ## Qué pasa si falla la foto
+     *
+     * La foto es un extra: si la descarga falla, se registra el error
+     * y se conserva la foto anterior (si había). El perfil sigue
+     * mostrando los datos personales y, si no hay foto de iPasen, la
+     * UI cae al avatar de Moodle.
      *
      * @param user Usuario a enriquecer.
      * @return Copia del usuario con los campos rellenados.
@@ -183,11 +199,14 @@ class PasenUserProfileRepository @Inject constructor(
             ?.toMap()
             ?: emptyMap()
 
+        val avatarPath = fetchAvatar(token, sessionInfo.id, user.username)
+
         val enrichedUser = user.copy(
             centerName = sessionInfo.centerName,
             birthDate = personalData["Fecha de nacimiento"] ?: "No disponible",
             age = personalData["Edad"] ?: "No disponible",
             gender = personalData["Sexo"] ?: "No disponible",
+            pasenProfileImagePath = avatarPath,
         )
 
         if (enrichedUser.hasPasenData()) {
@@ -198,10 +217,40 @@ class PasenUserProfileRepository @Inject constructor(
                     birthDate = enrichedUser.birthDate.orEmpty(),
                     age = enrichedUser.age.orEmpty(),
                     gender = enrichedUser.gender.orEmpty(),
+                    avatarChecked = true,
                 ),
             )
         }
 
         return enrichedUser
+    }
+
+    /**
+     * Descarga la foto del alumno y la guarda en la caché de la app.
+     *
+     * ## Manejo de errores
+     *
+     * Un fallo de red al bajar la imagen no debe tumbar el resto del
+     * perfil. Se registra y se devuelve la foto anterior si existía.
+     * La cancelación de la corrutina sí se propaga.
+     *
+     * @param token Token de Pasen.
+     * @param enrollment Matrícula del alumno.
+     * @param username Usuario de la Junta (clave de la caché).
+     * @return Ruta local de la foto, o `null` si no se pudo obtener.
+     */
+    private suspend fun fetchAvatar(token: String, enrollment: String, username: String): String? =
+        try {
+            val imageBytes = apiClient.getImagenAlumno(token, enrollment)
+            userProfileCache.putAvatar(username, imageBytes)
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            Logging.logError(TAG, "fetchAvatar", exception)
+            runCatching { userProfileCache.getAvatarPath(username) }.getOrNull()
+        }
+
+    private companion object {
+        const val TAG = "PasenUserProfileRepository"
     }
 }

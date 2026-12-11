@@ -29,27 +29,14 @@ import javax.inject.Singleton
  *   Descargas, sin permisos adicionales.
  * - **Android 9 (API 28)**: en el directorio de Descargas **propio de
  *   la app**. El directorio público exigiría `WRITE_EXTERNAL_STORAGE`
- *   en tiempo de ejecución, que la app no solicita; intentarlo falla
- *   con `SecurityException`.
+ *   en tiempo de ejecución, que la app no solicita.
  *
  * ## Qué NO hace
  *
  * No muestra diálogos ni toasts: devuelve un `Result` y la capa de
  * presentación decide cómo informar. Tampoco comprueba la sesión: eso
- * es responsabilidad del caso de uso
+ * es responsabilidad de
  * [onion.gh0st.iMoodle.domain.usecase.file.DownloadCourseFile].
- *
- * ## Seguridad del nombre
- *
- * El nombre viene del servidor y no es de fiar. Se sanea con
- * [FileNames.sanitize] antes de usarlo como ruta para evitar *path
- * traversal* y caracteres inválidos.
- *
- * ## Sobre la descripción de la notificación
- *
- * Se omite a propósito: escribir texto para el usuario en la capa de
- * datos obligaría a inyectar recursos o un `Context` con strings. El
- * título (el nombre del archivo) ya identifica la descarga.
  *
  * @param context Contexto de aplicación para obtener el servicio del
  *   sistema.
@@ -62,39 +49,44 @@ class AndroidFileDownloader @Inject constructor(
     /**
      * Encola la descarga con `DownloadManager`.
      *
+     * El nombre viene del servidor y no es de fiar: se sanea con
+     * [FileNames.sanitize] antes de usarlo como ruta.
+     *
      * @param file Archivo a descargar.
      * @return `Result.success(Unit)` si se ha encolado; `Result.failure`
      *   con la causa si algo falla.
      */
-    override fun download(file: CourseFile): Result<Unit> {
-        return try {
-            val sanitizedName = FileNames.sanitize(file.fileName)
-            val downloadRequest = DownloadManager.Request(file.fileUrl.toUri())
-                .setTitle(file.fileName)
-                .setNotificationVisibility(
-                    DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED,
-                )
-                .setAllowedOverMetered(true)
+    override fun download(file: CourseFile): Result<Unit> = runCatching {
+        val sanitizedName = FileNames.sanitize(file.fileName)
+        val downloadRequest = DownloadManager.Request(file.fileUrl.toUri())
+            .setTitle(file.fileName)
+            .setNotificationVisibility(
+                DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED,
+            )
+            .setAllowedOverMetered(true)
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                downloadRequest.setDestinationInExternalPublicDir(
-                    Environment.DIRECTORY_DOWNLOADS,
-                    sanitizedName,
-                )
-            } else {
-                downloadRequest.setDestinationInExternalFilesDir(
-                    context,
-                    Environment.DIRECTORY_DOWNLOADS,
-                    sanitizedName,
-                )
-            }
+        file.mimeType
+            ?.substringBefore(';')
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.let(downloadRequest::setMimeType)
 
-            val downloadManager =
-                context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            downloadManager.enqueue(downloadRequest)
-            Result.success(Unit)
-        } catch (exception: Exception) {
-            Result.failure(exception)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            downloadRequest.setDestinationInExternalPublicDir(
+                Environment.DIRECTORY_DOWNLOADS,
+                sanitizedName,
+            )
+        } else {
+            downloadRequest.setDestinationInExternalFilesDir(
+                context,
+                Environment.DIRECTORY_DOWNLOADS,
+                sanitizedName,
+            )
         }
+
+        val downloadManager =
+            context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        downloadManager.enqueue(downloadRequest)
+        Unit
     }
 }

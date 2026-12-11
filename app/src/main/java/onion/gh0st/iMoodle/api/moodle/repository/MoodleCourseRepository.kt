@@ -590,6 +590,7 @@ class MoodleCourseRepository @Inject constructor(
             fileSize = fileJson.optLong("filesize", 0),
             mimeType = fileJson.optString("mimetype").takeIf { it.isNotEmpty() },
             timeModified = fileJson.optLong("timemodified", 0),
+            filePath = fileJson.optString("filepath").takeIf { it.isNotEmpty() } ?: "/",
         )
     }
 

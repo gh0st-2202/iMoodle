@@ -19,12 +19,14 @@ import onion.gh0st.iMoodle.core.runCatchingCancellable
 import onion.gh0st.iMoodle.domain.model.assignment.AssignmentDetail
 import onion.gh0st.iMoodle.domain.model.assignment.SubmissionComment
 import onion.gh0st.iMoodle.domain.model.course.CourseFile
-import onion.gh0st.iMoodle.domain.usecase.file.DownloadCourseFile
+import onion.gh0st.iMoodle.domain.model.course.CourseFileOpenException
 import onion.gh0st.iMoodle.domain.usecase.session.ObserveSession
 import onion.gh0st.iMoodle.domain.usecase.assignment.DeleteAssignmentSubmission
 import onion.gh0st.iMoodle.domain.usecase.assignment.GetAssignmentDetail
 import onion.gh0st.iMoodle.domain.usecase.assignment.ManageSubmissionComments
 import onion.gh0st.iMoodle.domain.usecase.assignment.SubmitAssignment
+import onion.gh0st.iMoodle.domain.usecase.file.DownloadCourseFile
+import onion.gh0st.iMoodle.domain.usecase.file.OpenCourseFileExternally
 import onion.gh0st.iMoodle.ui.common.FragmentArgs
 import javax.inject.Inject
 
@@ -83,14 +85,19 @@ sealed interface AssignmentDetailUiEvent {
     data object CommentDeleted : AssignmentDetailUiEvent
 
     /**
-     * La descarga de un archivo se ha encolado correctamente.
+     * Se está preparando un archivo para abrirlo con otra app.
      *
      * @property fileName Nombre del archivo, para el aviso al usuario.
      */
-    data class DownloadStarted(val fileName: String) : AssignmentDetailUiEvent
+    data class OpeningFile(val fileName: String) : AssignmentDetailUiEvent
 
-    /** No se pudo encolar la descarga (sin sesión o error del sistema). */
-    data object DownloadFailed : AssignmentDetailUiEvent
+    /**
+     * La descarga de un archivo se ha encolado en el gestor del
+     * sistema.
+     *
+     * @property fileName Nombre del archivo, para el aviso al usuario.
+     */
+    data class DownloadingFile(val fileName: String) : AssignmentDetailUiEvent
 }
 
 /**
@@ -128,6 +135,10 @@ sealed interface AssignmentDetailUiEvent {
  * @param submitAssignment Caso de uso que entrega la tarea.
  * @param deleteAssignmentSubmission Caso de uso que borra la entrega.
  * @param manageSubmissionComments Caso de uso para los comentarios de la entrega.
+ * @param openCourseFileExternally Caso de uso para descargar y abrir
+ *   fuera los adjuntos que el WebView no puede renderizar.
+ * @param downloadCourseFile Caso de uso para guardar un archivo en el
+ *   almacenamiento del dispositivo.
  */
 @HiltViewModel
 class AssignmentDetailViewModel @Inject constructor(
@@ -137,6 +148,7 @@ class AssignmentDetailViewModel @Inject constructor(
     private val submitAssignment: SubmitAssignment,
     private val deleteAssignmentSubmission: DeleteAssignmentSubmission,
     private val manageSubmissionComments: ManageSubmissionComments,
+    private val openCourseFileExternally: OpenCourseFileExternally,
     private val downloadCourseFile: DownloadCourseFile,
 ) : ViewModel() {
 
@@ -154,6 +166,12 @@ class AssignmentDetailViewModel @Inject constructor(
 
     /** Eventos de un solo uso (mensajes, confirmaciones). */
     val events: Flow<AssignmentDetailUiEvent> = _events.receiveAsFlow()
+
+    /** Evita lanzar dos aperturas externas simultáneas. */
+    private var isOpeningFile = false
+
+    /** Evita encolar dos descargas simultáneas. */
+    private var isDownloadingFile = false
 
     init {
         loadAssignment()
@@ -331,6 +349,73 @@ class AssignmentDetailViewModel @Inject constructor(
     }
 
     /**
+     * Descarga [file] a la caché y lo abre con una app externa.
+     *
+     * ## Cuándo se llama
+     *
+     * Solo para adjuntos que el WebView no puede renderizar (PDF,
+     * ZIP, DOCX…). `CourseFileOpener` ya ha decidido que este archivo
+     * no va al WebView.
+     *
+     * @param file Archivo pulsado.
+     */
+    fun openFileExternally(file: CourseFile) {
+        if (isOpeningFile) return
+        isOpeningFile = true
+        viewModelScope.launch {
+            try {
+                _events.send(AssignmentDetailUiEvent.OpeningFile(file.fileName))
+                openCourseFileExternally(file).onFailure { exception ->
+                    Logging.logError(TAG, "openFileExternally", exception)
+                    _events.send(
+                        AssignmentDetailUiEvent.ShowError(
+                            messageResId = if (exception is CourseFileOpenException.NoCompatibleApp) {
+                                R.string.toast_no_app_to_open
+                            } else {
+                                R.string.toast_file_open_error
+                            },
+                        ),
+                    )
+                }
+            } finally {
+                isOpeningFile = false
+            }
+        }
+    }
+
+    /**
+     * Encola la descarga de [file] en el gestor del sistema.
+     *
+     * ## Cuándo se llama
+     *
+     * Cuando el usuario elige "Descargar archivo" en el diálogo de
+     * acciones. El archivo queda en Descargas para que el usuario lo
+     * conserve.
+     *
+     * @param file Archivo que se quiere descargar.
+     */
+    fun downloadFile(file: CourseFile) {
+        if (isDownloadingFile) return
+        isDownloadingFile = true
+        viewModelScope.launch {
+            try {
+                downloadCourseFile(file)
+                    .onSuccess {
+                        _events.send(AssignmentDetailUiEvent.DownloadingFile(file.fileName))
+                    }
+                    .onFailure { exception ->
+                        Logging.logError(TAG, "downloadFile", exception)
+                        _events.send(
+                            AssignmentDetailUiEvent.ShowError(R.string.toast_download_error),
+                        )
+                    }
+            } finally {
+                isDownloadingFile = false
+            }
+        }
+    }
+
+    /**
      * Traduce un fallo en el mensaje que se enseña al usuario.
      *
      * - Fallo de red: aviso de red.
@@ -346,31 +431,6 @@ class AssignmentDetailViewModel @Inject constructor(
         this is IllegalStateException && !message.isNullOrBlank() ->
             AssignmentDetailUiEvent.ShowError(R.string.error_assignment_operation, message)
         else -> AssignmentDetailUiEvent.ShowError(R.string.error_unexpected)
-    }
-
-    /**
-     * Descarga un archivo adjunto de la tarea.
-     *
-     * ## Qué hace
-     *
-     * Delega en [DownloadCourseFile], que comprueba que haya sesión, y
-     * emite el evento para que la pantalla avise al usuario.
-     *
-     * ## Cuándo se llama
-     *
-     * Cuando el usuario confirma en el diálogo de descarga.
-     *
-     * @param file Archivo a descargar.
-     */
-    fun downloadFile(file: CourseFile) {
-        viewModelScope.launch {
-            downloadCourseFile(file)
-                .onSuccess { _events.send(AssignmentDetailUiEvent.DownloadStarted(file.fileName)) }
-                .onFailure { exception ->
-                    Logging.logError(TAG, "downloadFile", exception)
-                    _events.send(AssignmentDetailUiEvent.DownloadFailed)
-                }
-        }
     }
 
     private companion object {

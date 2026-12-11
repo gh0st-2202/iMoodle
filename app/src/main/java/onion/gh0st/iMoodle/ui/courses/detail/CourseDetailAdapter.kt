@@ -17,6 +17,7 @@ import onion.gh0st.iMoodle.domain.model.course.CourseModule
 import onion.gh0st.iMoodle.domain.model.course.ModuleType
 import onion.gh0st.iMoodle.ui.common.HtmlUtils
 import onion.gh0st.iMoodle.ui.common.resolveColorAttr
+import onion.gh0st.iMoodle.ui.files.listIconRes
 
 /**
  * Item del adapter de detalle de curso.
@@ -394,7 +395,10 @@ class CourseDetailAdapter(
          *
          * Los módulos sin pantalla propia ([ModuleType.Other]) usan un
          * candado para indicar de un vistazo que no se pueden abrir
-         * desde la aplicación.
+         * desde la aplicación. Los recursos usan el icono de enlace
+         * (`ic_web`) si su archivo se renderiza en el WebView, o el de
+         * archivo abierto (`ic_file_open`) si se entrega a una app
+         * externa.
          *
          * ## Por qué el `when` es exhaustivo
          *
@@ -411,7 +415,7 @@ class CourseDetailAdapter(
             is ModuleType.Forum -> R.drawable.ic_messages
             is ModuleType.Glossary -> R.drawable.ic_glossary
             is ModuleType.Wiki -> R.drawable.ic_wiki
-            is ModuleType.Resource -> R.drawable.ic_arrow_download
+            is ModuleType.Resource -> iconForResource(type)
             is ModuleType.Folder -> R.drawable.ic_folder
             is ModuleType.Url -> R.drawable.ic_web
             is ModuleType.Page -> R.drawable.ic_web
@@ -421,5 +425,21 @@ class CourseDetailAdapter(
             is ModuleType.Label -> R.drawable.ic_courses
             is ModuleType.Other -> R.drawable.ic_lock
         }
+
+        /**
+         * Icono de un recurso según el archivo que contiene.
+         *
+         * Si el recurso tiene un único archivo renderizable en el
+         * `WebView`, usa el mismo icono que los enlaces (`ic_web`).
+         * Para PDFs, ZIPs y documentos externos conserva el icono de
+         * archivo (`ic_file_open`). Si hay varios archivos, se abrirá
+         * la pantalla de carpeta, pero el icono sigue siendo el de
+         * archivo.
+         *
+         * @param type Recurso de Moodle.
+         * @return ID del drawable del icono.
+         */
+        private fun iconForResource(type: ModuleType.Resource): Int =
+            type.module.files.singleOrNull()?.listIconRes() ?: R.drawable.ic_file_open
     }
 }

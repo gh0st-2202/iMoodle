@@ -10,8 +10,8 @@ package onion.gh0st.iMoodle.domain.model.session
  *
  * 1. **Identidad** (de Moodle): quién es el usuario en Moodle.
  * 2. **Perfil extendido** (de Pasen, opcional): datos personales que
- *    la Junta conoce pero que Moodle no expone (centro, fecha de
- *    nacimiento, edad, sexo).
+ *    la Junta conoce (centro, fecha de nacimiento, edad, sexo) y la
+ *    foto del alumno, que se prefiere sobre la de Moodle.
  *
  * ## Por qué es un único modelo y no dos
  *
@@ -62,8 +62,11 @@ package onion.gh0st.iMoodle.domain.model.session
  *   ejemplo, `"Apellido1 Apellido2, Nombre"`). La UI suele preferir
  *   recomponerlo a partir de `firstname` y `lastname`.
  * @property email Correo electrónico (cadena vacía si no hay).
- * @property profileImageUrl URL del avatar del usuario, o `null` si
- *   no tiene foto configurada.
+ * @property profileImageUrl URL del avatar del usuario en Moodle, o
+ *   `null` si no tiene foto configurada.
+ * @property pasenProfileImagePath Ruta local del avatar descargado de
+ *   iPasen, o `null` si aún no se ha descargado. Cuando está
+ *   informada, la UI la prefiere sobre [profileImageUrl].
  * @property centerName Nombre del centro educativo, o `null` si aún
  *   no se ha consultado Pasen.
  * @property birthDate Fecha de nacimiento formateada (por ejemplo,
@@ -81,6 +84,7 @@ data class User(
     val fullname: String,
     val email: String,
     val profileImageUrl: String? = null,
+    val pasenProfileImagePath: String? = null,
     val centerName: String? = null,
     val birthDate: String? = null,
     val age: String? = null,

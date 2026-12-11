@@ -1,5 +1,6 @@
 package onion.gh0st.iMoodle.ui.common
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -37,5 +38,27 @@ class WebUrlsTest {
         assertFalse(WebUrls.isSafeWebUrl(""))
         assertFalse(WebUrls.isSafeWebUrl("   "))
         assertFalse(WebUrls.isSafeWebUrl("example.com/path"))
+    }
+
+    @Test
+    fun `forcedownload one becomes inline`() {
+        assertEquals(
+            "https://moodle/pluginfile.php/1/a.html?forcedownload=0",
+            WebUrls.toInlineDisplayUrl("https://moodle/pluginfile.php/1/a.html?forcedownload=1"),
+        )
+        assertEquals(
+            "https://moodle/pluginfile.php/1/a.html?token=x&forcedownload=0&otro=2",
+            WebUrls.toInlineDisplayUrl(
+                "https://moodle/pluginfile.php/1/a.html?token=x&forcedownload=1&otro=2",
+            ),
+        )
+    }
+
+    @Test
+    fun `urls without forcedownload are left untouched`() {
+        val withoutParameter = "https://moodle/pluginfile.php/1/a.html?token=x"
+        assertEquals(withoutParameter, WebUrls.toInlineDisplayUrl(withoutParameter))
+        val alreadyInline = "https://moodle/pluginfile.php/1/a.html?forcedownload=0"
+        assertEquals(alreadyInline, WebUrls.toInlineDisplayUrl(alreadyInline))
     }
 }

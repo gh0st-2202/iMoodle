@@ -27,7 +27,7 @@ import onion.gh0st.iMoodle.domain.model.course.CourseFile
  * @property submissionGrade La nota numérica que te han puesto (si te la han puesto).
  * @property gradeDisplay La nota escrita tal cual la muestra Moodle (ej: "7,5" o "Apto").
  * @property submissionGraded Un booleano (verdadero/falso) que dice si ya te han corregido la tarea.
- * @property canSubmit Un booleano que dice si TIENES PERMISO para entregar. Se calcula mirando las fechas y lo que dice Moodle.
+ * @property canSubmit Un booleano que dice si TIENES PERMISO para entregar. Se calcula mirando la ventana real de entrega (apertura y cierre duro) y lo que dice Moodle. La fecha límite (`dueDate`) no cierra la entrega: solo indica cuándo pasa a contar como tardía.
  * @property canEdit Un booleano que dice si TIENES PERMISO para modificar o borrar la entrega que ya hiciste.
  * @property lastAttemptDate La fecha de tu último intento de entrega.
  * @property submissionId El número interno de tu entrega. Es vital para poder leer o escribir comentarios en ella. Si no has entregado nada, es `null`.

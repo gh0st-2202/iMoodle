@@ -22,9 +22,8 @@ package onion.gh0st.iMoodle.api.pasen.config
  * ## Qué contiene cada constante
  *
  * - **`BASE_URL`**: la dirección del servidor de la Junta donde vive
- *   la API de Pasen.
- * - **`OAUTH_URL`**: el endpoint concreto al que se piden los tokens
- *   de acceso (la "llave" para hacer el resto de peticiones).
+ *   la API de Pasen. El login se construye a partir de ella
+ *   (`/security/oauth/token`).
  * - **`CLIENT_ID`**: el identificador que la app oficial de Pasen
  *   usa para identificarse ante el servidor. Es como el "nombre de
  *   usuario" de la aplicación, no del alumno.
@@ -42,6 +41,10 @@ package onion.gh0st.iMoodle.api.pasen.config
  *   respuestas. Pasen espera un tipo MIME específico
  *   (`application/vnd.piomin.app-v1.0+json`) en lugar del típico
  *   `application/json`.
+ * - **`IMAGE_CONTENT_TYPE`**: el formato que exige el endpoint de la
+ *   foto del alumno. No acepta el tipo JSON: si se le envía
+ *   `API_CONTENT_TYPE` responde HTTP 406, así que hay que pedir
+ *   `application/octet-stream`.
  *
  * ## Cuándo no tocar esto
  *
@@ -54,9 +57,6 @@ object PasenConfig {
 
     /** Dirección base del servidor de la API de Pasen. */
     const val BASE_URL = "https://seneca.juntadeandalucia.es/api/public"
-
-    /** Endpoint al que se piden los tokens de acceso. */
-    const val OAUTH_URL = "$BASE_URL/security/oauth/token"
 
     /** Identificador de cliente OAuth2 que usa la app oficial de Pasen. */
     const val CLIENT_ID = "ipasen"
@@ -72,4 +72,13 @@ object PasenConfig {
 
     /** Tipo de contenido que se pide en las respuestas de la API. */
     const val API_CONTENT_TYPE = "application/vnd.piomin.app-v1.0+json"
+
+    /**
+     * Tipo de contenido que exige el endpoint de la foto del alumno.
+     *
+     * `GET /seguimiento/imagen-alumno` no negocia JSON: si recibe la
+     * cabecera `Accept` habitual de la API responde HTTP 406 con
+     * `Acceptable representations: [application/octet-stream]`.
+     */
+    const val IMAGE_CONTENT_TYPE = "application/octet-stream"
 }
