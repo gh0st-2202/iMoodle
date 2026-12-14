@@ -41,6 +41,8 @@ object ForumPostDialog {
      * @param titleRes Título del diálogo.
      * @param showSubject `true` si hay que pedir asunto (tema nuevo).
      * @param initialSubject Asunto inicial, o `null` para dejarlo vacío.
+     * @param initialMessage Mensaje inicial (texto plano), o `null` para
+     *   dejarlo vacío. Se usa al editar un post.
      * @param onSend Se ejecuta con el asunto y el mensaje ya validados.
      */
     fun show(
@@ -48,11 +50,13 @@ object ForumPostDialog {
         @StringRes titleRes: Int,
         showSubject: Boolean,
         initialSubject: String?,
+        initialMessage: String? = null,
         onSend: (subject: String, message: String) -> Unit,
     ) {
         val binding = DialogForumPostBinding.inflate(LayoutInflater.from(context))
         binding.layoutSubject.isVisible = showSubject
         binding.inpSubject.setText(initialSubject.orEmpty())
+        binding.inpMessage.setText(initialMessage.orEmpty())
 
         val dialog = MaterialAlertDialogBuilder(context)
             .setTitle(titleRes)

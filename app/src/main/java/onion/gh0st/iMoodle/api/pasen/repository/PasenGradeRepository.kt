@@ -75,15 +75,16 @@ class PasenGradeRepository @Inject constructor(
     /**
      * Interpreta el JSON de iPasen.
      *
-     * iPasen envuelve los datos en `{ success, data: [...] }`. Si la
-     * respuesta no es exitosa o no trae datos, se devuelve lista vacía.
+     * iPasen envuelve los datos en `{ success, data: [...] }`. Como el
+     * APK oficial, en una respuesta 2xx se parsea `data` sin depender
+     * de `success`; si no hay datos se devuelve lista vacía. Los
+     * errores HTTP ya los convierte [PasenApiClient] en excepciones.
      *
      * @param rawJson Cuerpo de la respuesta.
      * @return Convocatorias interpretadas.
      */
     private fun parseConvocatorias(rawJson: String): List<PasenConvocatoria> {
         val root = JSONObject(rawJson)
-        if (!root.optBoolean("success", true)) return emptyList()
         val data = root.optJSONArray("data") ?: return emptyList()
         return data.objects().map(::parseConvocatoria)
     }
@@ -122,9 +123,10 @@ class PasenGradeRepository @Inject constructor(
             ?: json.keys().asSequence().firstOrNull { key -> json.opt(key) is String }
                 ?.let { key -> json.optString(key) }
             ?: ""
-        val grade = firstString(json, "grade", "nota", "NOTA", "mark", "value", "calificacion", "calificación")
+        val grade = firstString(json, "score", "grade", "nota", "NOTA", "mark", "value", "calificacion", "calificación")
         val average = firstString(json, "average", "media", "averageGrade", "mediaClase")
         val annotation = firstString(json, "annotation", "anotacion", "anotación", "observacion", "observación", "comments")
+            ?: observationsAnnotation(json)
         val fields = json.keys().asSequence().mapNotNull { key ->
             val value = json.opt(key)
             if (value == null || value == JSONObject.NULL) null
@@ -132,6 +134,28 @@ class PasenGradeRepository @Inject constructor(
         }.filter { (key, _) -> key !in setOf("subject", "name", "materia", "D_MATERIA", "asignatura") }
             .toList()
         return PasenSubjectGrade(name, grade, average, annotation, fields)
+    }
+
+    /**
+     * Extrae el texto de `observations[]`, el array que define
+     * `SubjectResponse` en el APK (`{date, detail, isTutor, teacher}`).
+     *
+     * Se toleran también elementos que sean directamente cadenas,
+     * porque capturas antiguas podían traer ese formato.
+     *
+     * @param json Objeto de la asignatura.
+     * @return Los detalles unidos por saltos de línea, o `null`.
+     */
+    private fun observationsAnnotation(json: JSONObject): String? {
+        val observations = json.optJSONArray("observations") ?: return null
+        val details = (0 until observations.length()).mapNotNull { index ->
+            when (val entry = observations.opt(index)) {
+                is JSONObject -> entry.optString("detail").takeIf { text -> text.isNotBlank() }
+                is String -> entry.takeIf { text -> text.isNotBlank() }
+                else -> null
+            }
+        }
+        return details.takeIf { it.isNotEmpty() }?.joinToString("\n")
     }
 
     /**

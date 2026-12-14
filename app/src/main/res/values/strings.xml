@@ -9,7 +9,6 @@
     <string name="biometric_confirm_disable_subtitle">Verifica tu huella para desactivar el bloqueo</string>
     <string name="action_unlock_biometric">Desbloquear con huella</string>
     <string name="profile_biometric_lock_title">Bloqueo con huella digital</string>
-    <string name="profile_biometric_lock_summary">Pedir huella al abrir la app o volver de segundo plano</string>
     <string name="biometric_not_available">Este dispositivo no tiene huella o bloqueo de pantalla configurado</string>
     <string name="biometric_locked_message">iMoodle está bloqueado</string>
     <string name="profile_biometric_status_enabled">Activado</string>
@@ -75,7 +74,6 @@
     <string name="nav_calendar">Agenda</string>
     <string name="nav_schedule">Horario</string>
     <string name="nav_profile">Perfil</string>
-    <string name="nav_grades">Calificaciones</string>
     <string name="title_pasen_grades">Calificaciones</string>
     <string name="empty_pasen_grades">Todavía no hay calificaciones publicadas.</string>
     <string name="error_pasen_grades_load">No se pudieron cargar las calificaciones.</string>
@@ -87,6 +85,8 @@
     <string name="title_web_link">Enlace</string>
     <string name="title_moodle">Moodle</string>
     <string name="action_open_in_browser">Abrir en el navegador</string>
+    <string name="action_open_in_moodle">Abrir en Moodle</string>
+    <string name="error_moodle_unavailable">No se pudo abrir Moodle. Vuelve a iniciar sesión.</string>
     <string name="dialog_open_browser_title">Abrir enlace externo</string>
     <string name="dialog_open_browser_message">El enlace se abrirá fuera de iMoodle, en tu navegador habitual. ¿Quieres continuar?</string>
     <string name="action_enter_course">Entrar al curso</string>
@@ -102,8 +102,50 @@
 
     <!-- Horario -->
     <string name="empty_schedule_title">Sin clases</string>
-    <string name="empty_schedule_desc">No hay asignaturas programadas para este día.</string>
+    <string name="empty_schedule_desc">No hay asignaturas programadas para esta semana.</string>
     <string name="schedule_professor_prefix">Prof. %1$s</string>
+    <string name="title_attendance">Faltas</string>
+
+    <!-- Faltas de asistencia -->
+    <string name="attendance_summary_label">Faltas de asistencia</string>
+    <plurals name="attendance_breakdown_unjustified">
+        <item quantity="one">%1$d sin justificar</item>
+        <item quantity="other">%1$d sin justificar</item>
+    </plurals>
+    <plurals name="attendance_breakdown_pending">
+        <item quantity="one">%1$d pendiente</item>
+        <item quantity="other">%1$d pendientes</item>
+    </plurals>
+    <plurals name="attendance_breakdown_justified">
+        <item quantity="one">%1$d justificada</item>
+        <item quantity="other">%1$d justificadas</item>
+    </plurals>
+    <plurals name="attendance_breakdown_delays">
+        <item quantity="one">%1$d retraso</item>
+        <item quantity="other">%1$d retrasos</item>
+    </plurals>
+    <string name="attendance_no_breakdown">Sin datos de justificación</string>
+    <string name="attendance_filter_all">Todas</string>
+    <string name="attendance_unjustified">Sin justificar</string>
+    <string name="attendance_pending">Pendiente</string>
+    <string name="attendance_pending_validation">Pendiente de validación</string>
+    <string name="attendance_pending_plural">Pendientes</string>
+    <string name="attendance_justified">Justificada</string>
+    <string name="attendance_justified_plural">Justificadas</string>
+    <string name="attendance_delay">Retraso</string>
+    <string name="attendance_status_unknown">Sin datos</string>
+    <string name="attendance_subject_unknown">Asignatura sin identificar</string>
+    <string name="attendance_date_unknown">Sin fecha</string>
+    <string name="attendance_full_day">Día completo</string>
+    <string name="attendance_teacher_prefix">Prof. %1$s</string>
+    <string name="attendance_reason_prefix">Motivo: %1$s</string>
+    <plurals name="attendance_hours">
+        <item quantity="one">%1$d h</item>
+        <item quantity="other">%1$d h</item>
+    </plurals>
+    <string name="empty_attendance">No hay faltas registradas.</string>
+    <string name="empty_attendance_filtered">No hay faltas con este filtro.</string>
+    <string name="error_attendance_load">No se pudieron cargar las faltas.</string>
 
     <!-- Calendario -->
     <string name="label_today">Hoy</string>
@@ -137,6 +179,15 @@
     <string name="notification_channel_name">Recordatorios de Tareas</string>
     <string name="notification_title_due_soon">Caduca pronto</string>
     <string name="notification_default_task_name">Tarea pendiente</string>
+    <string name="notification_channel_updates">Novedades de Moodle</string>
+    <string name="notification_title_new_grades">Nuevas notas</string>
+    <string name="notification_text_new_grades">Se han actualizado las notas de %1$s</string>
+    <string name="notification_title_new_assignment">Nueva tarea</string>
+    <string name="notification_text_new_assignment">%1$s · %2$s</string>
+    <string name="notification_title_forum_reply">Nueva respuesta en el foro</string>
+    <string name="notification_text_forum_reply">%1$s · %2$s</string>
+    <string name="notification_title_new_messages">Mensajes sin leer</string>
+    <string name="notification_text_new_messages">Tienes %1$d conversaciones sin leer en Moodle</string>
 
     <!-- Perfil del Alumno -->
     <string name="profile_info_title">Información del Alumno</string>
@@ -145,11 +196,52 @@
     <string name="profile_age">Edad</string>
     <string name="profile_gender">Sexo</string>
     <string name="profile_no_info">No se pudieron cargar los datos de PASEN.</string>
+    <string name="profile_academic_data_title">Mis datos académicos</string>
+    <string name="profile_academic_data_summary">Calificaciones, actividades evaluables y faltas</string>
+    <string name="profile_app_options_title">Opciones de la aplicación</string>
+    <string name="profile_app_options_summary">Tema, bloqueo biométrico y más</string>
+    <string name="title_academic_data">Mis datos académicos</string>
+    <string name="title_app_options">Opciones de la aplicación</string>
+    <string name="academic_grades_title">Calificaciones</string>
+    <string name="academic_grades_summary">Notas por convocatoria</string>
+    <string name="academic_attendance_title">Faltas</string>
+    <string name="academic_attendance_summary">Faltas y retrasos registrados</string>
+    <string name="academic_evaluables_title">Actividades evaluables</string>
+    <string name="academic_evaluables_summary">Trabajos, exámenes y criterios de evaluación</string>
+
+    <!-- Actividades evaluables de iPasen -->
+    <string name="title_pasen_evaluables">Actividades evaluables</string>
+    <string name="title_pasen_evaluable_detail">Detalle de la actividad</string>
+    <string name="empty_pasen_evaluables">No hay actividades evaluables.</string>
+    <string name="error_pasen_evaluables_load">No se pudieron cargar las actividades evaluables.</string>
+    <string name="evaluable_subject_unknown">Asignatura sin identificar</string>
+    <string name="evaluable_activity_untitled">Actividad sin título</string>
+    <string name="evaluable_no_score">Sin calificar</string>
+    <string name="evaluable_score_content_description">Calificación %1$s</string>
+    <string name="evaluable_check_content_description">Actividad realizada</string>
+    <string name="evaluable_teacher_prefix">Prof. %1$s</string>
+    <string name="evaluable_detail_teacher">Profesorado</string>
+    <string name="evaluable_detail_dates">Fechas</string>
+    <string name="evaluable_detail_hours">Horario</string>
+    <string name="evaluable_detail_type">Tipo</string>
+    <string name="evaluable_detail_category">Categoría</string>
+    <string name="evaluable_detail_category_comment">Comentario de categoría</string>
+    <string name="evaluable_detail_subject">Materia</string>
+    <string name="evaluable_detail_description">Descripción</string>
+    <string name="evaluable_detail_information">Información</string>
+    <string name="evaluable_detail_attachment">Adjunto</string>
+    <string name="evaluable_detail_score">Calificación</string>
+    <string name="evaluable_detail_notes">Criterios</string>
+    <string name="evaluable_detail_diary">Diario de clase</string>
+    <string name="evaluable_detail_delivery_date">Entrega: %1$s</string>
+    <string name="evaluable_detail_information_date">Información: %1$s</string>
+    <string name="evaluable_detail_positive">Positiva</string>
+    <string name="evaluable_detail_negative">Negativa</string>
+    <string name="evaluable_detail_no_details">Esta actividad no tiene más detalles.</string>
 
     <!-- Apariencia -->
-    <string name="profile_theme">Tema</string>
-    <string name="profile_theme_summary">Elige la paleta de color de la app.</string>
-    <string name="profile_theme_dialog_title">Elige un tema</string>
+    <string name="profile_theme">Color principal</string>
+    <string name="profile_theme_dialog_title">Elige un color principal</string>
 
     <string name="theme_palette_verde_junta">Verde</string>
     <string name="theme_palette_azul">Azul</string>
@@ -262,7 +354,7 @@
     <!-- NOTAS DEL CURSO                                  -->
     <!-- ================================================ -->
     <string name="title_grades">Notas</string>
-    <string name="menu_grades">Notas</string>
+    <string name="menu_grades">Notas del curso</string>
     <string name="grades_total">Nota total del curso</string>
     <string name="grades_total_hint">Calculada por el docente con las actividades del curso</string>
     <string name="empty_grades_desc">Todavía no hay notas publicadas en este curso. Cuando el docente las publique aparecerán aquí.</string>
@@ -321,8 +413,22 @@
     <string name="toast_forum_posted">Mensaje publicado</string>
     <string name="error_forum_subject_required">Escribe un asunto</string>
     <string name="error_forum_message_required">Escribe un mensaje</string>
-    <string name="error_forum_operation">No se pudo publicar: %1$s</string>
+    <string name="error_forum_operation">No se pudo completar la acción: %1$s</string>
     <string name="forum_reply_prefix">Re: %1$s</string>
+    <string name="forum_subscribe">Seguir discusión</string>
+    <string name="forum_unsubscribe">Dejar de seguir</string>
+    <string name="forum_attachments">Adjuntos</string>
+    <string name="forum_attachment_item">📎 %1$s</string>
+    <string name="forum_post_deleted">Mensaje borrado</string>
+    <string name="forum_edit_post">Editar mensaje</string>
+    <string name="forum_delete_post">Borrar mensaje</string>
+    <string name="forum_delete_post_confirm">¿Seguro que quieres borrar este mensaje?</string>
+    <string name="toast_forum_updated">Mensaje actualizado</string>
+    <string name="toast_forum_deleted">Mensaje borrado</string>
+    <string name="toast_forum_subscribed">Sigues la discusión</string>
+    <string name="toast_forum_unsubscribed">Has dejado de seguir la discusión</string>
+    <string name="label_forum_unread">Sin leer</string>
+    <string name="label_forum_subscribed">Siguiendo</string>
 
     <!-- ================================================ -->
     <!-- CORRECCIÓN DE TAREAS                             -->
@@ -407,4 +513,33 @@
     <string name="error_quiz_submit">No se pudo entregar el cuestionario</string>
     <string name="error_quiz_review">No se pudo cargar la revisión</string>
     <string name="error_quiz_operation">Moodle ha rechazado la operación: %1$s</string>
+
+    <string name="module_icon_colors_title">Colores de los iconos del curso</string>
+    <string name="module_icon_label_courses">Icono de tareas</string>
+    <string name="module_icon_label_messages">Icono de foros</string>
+    <string name="module_icon_label_glossary">Icono de glosario</string>
+    <string name="module_icon_label_wiki">Icono de wiki</string>
+    <string name="module_icon_label_folder">Icono de carpeta</string>
+    <string name="module_icon_label_web">Icono de enlaces</string>
+    <string name="module_icon_label_file">Icono de archivos</string>
+    <string name="module_icon_label_quiz">Icono de cuestionarios</string>
+    <string name="module_icon_label_scrom">Icono de SCORM</string>
+
+    <string name="module_icon_dialog_title">Elige un color</string>
+    <string name="module_icon_color_courses">Morado</string>
+    <string name="module_icon_color_messages">Naranja</string>
+    <string name="module_icon_color_glossary">Verde oliva</string>
+    <string name="module_icon_color_wiki">Marrón</string>
+    <string name="module_icon_color_folder">Azul</string>
+    <string name="module_icon_color_web">Rosa</string>
+    <string name="module_icon_color_file">Salvia</string>
+    <string name="module_icon_color_quiz">Gris azulado</string>
+    <string name="module_icon_color_scrom">Lima</string>
+    <string name="module_icon_color_coral">Coral</string>
+    <string name="module_icon_color_gold">Dorado</string>
+    <string name="module_icon_color_emerald">Esmeralda</string>
+    <string name="module_icon_color_cerceta">Cerceta</string>
+    <string name="module_icon_color_cyan">Cian</string>
+    <string name="module_icon_color_indigo">Índigo</string>
+    <string name="module_icon_color_lavender">Lavanda</string>
 </resources>

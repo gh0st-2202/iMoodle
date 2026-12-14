@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import onion.gh0st.iMoodle.domain.model.session.SessionEvent
 import onion.gh0st.iMoodle.domain.repository.notification.ScheduleResult
+import onion.gh0st.iMoodle.domain.repository.sync.BackgroundSyncScheduler
 import onion.gh0st.iMoodle.domain.repository.web.WebCookieRefresher
 import onion.gh0st.iMoodle.domain.usecase.session.ObserveSession
 import onion.gh0st.iMoodle.domain.usecase.session.ObserveSessionEvents
@@ -85,6 +86,9 @@ sealed interface MainUiEvent {
  *
  * @param syncReminders Caso de uso que refresca el calendario y
  *   reprograma las alarmas.
+ * @param webCookieRefresher Precalienta las cookies del WebView.
+ * @param backgroundSyncScheduler Programa la sincronización periódica
+ *   en segundo plano.
  * @param observeSession Caso de uso para saber si hay sesión activa.
  * @param observeSessionEvents Caso de uso para enterarse de las
  *   expiraciones en el momento en que ocurren.
@@ -93,6 +97,7 @@ sealed interface MainUiEvent {
 class MainViewModel @Inject constructor(
     private val syncReminders: SyncReminders,
     private val webCookieRefresher: WebCookieRefresher,
+    private val backgroundSyncScheduler: BackgroundSyncScheduler,
     observeSession: ObserveSession,
     observeSessionEvents: ObserveSessionEvents,
 ) : ViewModel() {
@@ -159,6 +164,9 @@ class MainViewModel @Inject constructor(
         if (started) return
         started = true
         rescheduleReminders()
+        // WorkManager es idempotente: si el trabajo ya está
+        // programado, no reinicia el periodo.
+        backgroundSyncScheduler.schedule()
         viewModelScope.launch {
             webCookieRefresher.refresh(force = false)
         }

@@ -34,6 +34,7 @@ import onion.gh0st.iMoodle.ui.common.WebUrls
 import onion.gh0st.iMoodle.ui.web.WebLinks
 import onion.gh0st.iMoodle.ui.common.applySystemBarsInsets
 import onion.gh0st.iMoodle.ui.common.showToast
+import onion.gh0st.iMoodle.ui.common.tintOverflowIcon
 import onion.gh0st.iMoodle.ui.files.CourseFileActionDialog
 import onion.gh0st.iMoodle.ui.files.CourseFileOpener
 import onion.gh0st.iMoodle.ui.files.CourseFilesFragment
@@ -122,10 +123,16 @@ class CourseDetailFragment : Fragment(R.layout.fragment_course_detail) {
             parentFragmentManager.popBackStack()
         }
         binding.toolbarDetail.inflateMenu(R.menu.menu_course_detail)
+        binding.toolbarDetail.tintOverflowIcon()
         binding.toolbarDetail.setOnMenuItemClickListener { menuItem ->
             when (menuItem.itemId) {
                 R.id.action_course_grades -> {
                     openGrades()
+                    true
+                }
+
+                R.id.action_course_moodle -> {
+                    openInMoodle()
                     true
                 }
 
@@ -151,6 +158,23 @@ class CourseDetailFragment : Fragment(R.layout.fragment_course_detail) {
             )
             addToBackStack(null)
         }
+    }
+
+    /**
+     * Abre la portada del curso en el WebView autenticado de Moodle.
+     *
+     * `WebLinks.open` enruta la URL al `MoodleWebViewActivity` cuando el
+     * host coincide con el de Moodle, así que la sesión y las cookies
+     * las pone la propia app. Si no hay sesión web, se avisa en lugar
+     * de abrir una URL incompleta.
+     */
+    private fun openInMoodle() {
+        val url = viewModel.moodleCourseUrl()
+        if (url == null) {
+            showToast(R.string.error_moodle_unavailable)
+            return
+        }
+        WebLinks.open(requireContext(), url, courseName)
     }
 
     /**
@@ -499,6 +523,7 @@ class CourseDetailFragment : Fragment(R.layout.fragment_course_detail) {
                     moduleId = module.id,
                     moduleName = module.name,
                     moduleDescription = module.description,
+                    moduleUrl = module.url,
                 ),
             )
             addToBackStack(null)
@@ -532,7 +557,7 @@ class CourseDetailFragment : Fragment(R.layout.fragment_course_detail) {
         parentFragmentManager.commit {
             replace(
                 R.id.detail_container,
-                ForumFragment.newInstance(module.instance, module.name),
+                ForumFragment.newInstance(module.instance, module.name, module.url),
             )
             addToBackStack(null)
         }
@@ -547,7 +572,7 @@ class CourseDetailFragment : Fragment(R.layout.fragment_course_detail) {
         parentFragmentManager.commit {
             replace(
                 R.id.detail_container,
-                GlossaryFragment.newInstance(module.instance, module.name),
+                GlossaryFragment.newInstance(module.instance, module.name, module.url),
             )
             addToBackStack(null)
         }
@@ -562,7 +587,7 @@ class CourseDetailFragment : Fragment(R.layout.fragment_course_detail) {
         parentFragmentManager.commit {
             replace(
                 R.id.detail_container,
-                WikiFragment.newInstance(module.instance, module.name),
+                WikiFragment.newInstance(module.instance, module.name, module.url),
             )
             addToBackStack(null)
         }
@@ -599,7 +624,7 @@ class CourseDetailFragment : Fragment(R.layout.fragment_course_detail) {
         parentFragmentManager.commit {
             replace(
                 R.id.detail_container,
-                PageFragment.newInstance(courseId, module.instance, module.name),
+                PageFragment.newInstance(courseId, module.instance, module.name, module.url),
             )
             addToBackStack(null)
         }
@@ -615,7 +640,7 @@ class CourseDetailFragment : Fragment(R.layout.fragment_course_detail) {
         parentFragmentManager.commit {
             replace(
                 R.id.detail_container,
-                BookFragment.newInstance(courseId, module.instance, module.name),
+                BookFragment.newInstance(courseId, module.instance, module.name, module.url),
             )
             addToBackStack(null)
         }

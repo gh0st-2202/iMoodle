@@ -15,6 +15,8 @@ package onion.gh0st.iMoodle.domain.model.assignment
  * @property newFileUris La lista de rutas (direcciones) de los archivos nuevos que has elegido en tu teléfono.
  * @property existingFileUrls La lista de enlaces de los archivos que YA estaban subidos y quieres conservar.
  *   Esto es importante porque Moodle, al guardar, borra todo lo anterior a menos que se lo volvamos a pasar.
+ * @property requiresSubmitButton `true` si Moodle guarda la entrega como borrador y hay que llamar después a
+ *   `submit_for_grading` para enviarla a calificar. Si es `false`, Moodle la marca como entregada al guardarla.
  */
 data class AssignmentSubmission(
     val assignmentId: Int,
@@ -23,4 +25,5 @@ data class AssignmentSubmission(
     val onlineText: String,
     val newFileUris: List<String>,
     val existingFileUrls: List<String> = emptyList(),
+    val requiresSubmitButton: Boolean = true,
 )

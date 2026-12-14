@@ -225,9 +225,9 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Selector de tema -->
+            <!-- Mis datos académicos -->
             <com.google.android.material.card.MaterialCardView
-                android:id="@+id/card_theme"
+                android:id="@+id/card_academic_data"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="24dp"
@@ -247,16 +247,24 @@
                     android:orientation="horizontal"
                     android:padding="16dp">
 
-                    <!-- Vista previa del color actual -->
                     <com.google.android.material.card.MaterialCardView
                         android:layout_width="40dp"
                         android:layout_height="40dp"
                         android:layout_marginEnd="16dp"
-                        app:cardBackgroundColor="?attr/appAccent"
+                        app:cardBackgroundColor="?attr/appAccentSoft"
                         app:cardCornerRadius="20dp"
                         app:cardElevation="0dp"
-                        app:strokeColor="@color/borde_input"
-                        app:strokeWidth="1dp" />
+                        app:strokeColor="?attr/appAccent"
+                        app:strokeWidth="1dp">
+
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_grade"
+                            app:tint="?attr/appAccent" />
+                    </com.google.android.material.card.MaterialCardView>
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -267,22 +275,20 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="@string/profile_theme"
+                            android:text="@string/profile_academic_data_title"
                             android:textColor="@color/texto_principal"
                             android:textSize="16sp"
                             android:textStyle="bold" />
 
                         <TextView
-                            android:id="@+id/txt_profile_theme"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:textColor="?attr/appAccent"
-                            android:textSize="14sp"
-                            tools:text="Verde Junta" />
+                            android:text="@string/profile_academic_data_summary"
+                            android:textColor="@color/texto_secundario"
+                            android:textSize="14sp" />
                     </LinearLayout>
 
-                    <!-- Flecha -->
                     <ImageView
                         android:layout_width="24dp"
                         android:layout_height="24dp"
@@ -293,9 +299,9 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Bloqueo biométrico -->
+            <!-- Opciones de la aplicación -->
             <com.google.android.material.card.MaterialCardView
-                android:id="@+id/card_biometric"
+                android:id="@+id/card_app_options"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
@@ -315,7 +321,6 @@
                     android:orientation="horizontal"
                     android:padding="16dp">
 
-                    <!-- Icono circular con acento de la paleta -->
                     <com.google.android.material.card.MaterialCardView
                         android:layout_width="40dp"
                         android:layout_height="40dp"
@@ -331,7 +336,7 @@
                             android:layout_height="20dp"
                             android:layout_gravity="center"
                             android:contentDescription="@null"
-                            android:src="@drawable/ic_lock"
+                            android:src="@drawable/ic_settings"
                             app:tint="?attr/appAccent" />
                     </com.google.android.material.card.MaterialCardView>
 
@@ -344,27 +349,27 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="@string/profile_biometric_lock_title"
+                            android:text="@string/profile_app_options_title"
                             android:textColor="@color/texto_principal"
                             android:textSize="16sp"
                             android:textStyle="bold" />
 
                         <TextView
-                            android:id="@+id/txt_biometric_status"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="@string/profile_biometric_status_disabled"
+                            android:text="@string/profile_app_options_summary"
                             android:textColor="@color/texto_secundario"
                             android:textSize="14sp" />
                     </LinearLayout>
 
-                    <com.google.android.material.switchmaterial.SwitchMaterial
-                        android:id="@+id/switch_biometric_lock"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        app:useMaterialThemeColors="true" />
+                    <ImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:contentDescription="@null"
+                        android:rotation="180"
+                        android:src="@drawable/ic_arrow_back"
+                        app:tint="@color/texto_hint" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

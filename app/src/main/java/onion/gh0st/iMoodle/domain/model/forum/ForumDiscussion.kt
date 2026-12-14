@@ -45,6 +45,10 @@ package onion.gh0st.iMoodle.domain.model.forum
  * @property created Fecha de creación en **segundos** (epoch).
  * @property numReplies Número de respuestas recibidas. Si es 0, la
  *   UI oculta el contador.
+ * @property unreadCount Número de mensajes sin leer. Si es 0, la
+ *   discusión está al día.
+ * @property isSubscribed `true` si el usuario sigue la discusión y
+ *   recibirá avisos de nuevas respuestas.
  */
 data class ForumDiscussion(
     val id: Int,
@@ -53,4 +57,6 @@ data class ForumDiscussion(
     val author: String,
     val created: Long,
     val numReplies: Int,
+    val unreadCount: Int = 0,
+    val isSubscribed: Boolean = false,
 )

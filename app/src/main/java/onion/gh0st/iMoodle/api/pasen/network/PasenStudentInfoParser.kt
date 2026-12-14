@@ -60,12 +60,10 @@ object PasenStudentInfoParser {
      * ## Qué hace paso a paso
      *
      * 1. Convierte el `String` en un `JSONObject`.
-     * 2. Comprueba el campo `success`. Si es `false`, lanza una
-     *    excepción con el mensaje del servidor.
-     * 3. Extrae el array `data`. Si no existe, devuelve lista vacía
+     * 2. Extrae el array `data`. Si no existe, devuelve lista vacía
      *    (es un caso válido: el alumno puede no tener datos
      *    personales informados).
-     * 4. Recorre cada sección:
+     * 3. Recorre cada sección:
      *    - Extrae el título (`section`).
      *    - Recorre el array `items`.
      *    - Para cada par `[clave, valor]`, si el valor no está
@@ -82,14 +80,12 @@ object PasenStudentInfoParser {
      *
      * @param rawJsonBody Cuerpo JSON devuelto por Pasen.
      * @return Lista de secciones con sus datos.
-     * @throws IllegalStateException si el envelope indica error.
      */
     fun parse(rawJsonBody: String): List<PasenInfoSection> {
         val responseJson = JSONObject(rawJsonBody)
-        if (!responseJson.optBoolean("success", false)) {
-            val errorMessage = responseJson.optString("message", "Error desconocido de iPasen")
-            throw IllegalStateException(errorMessage)
-        }
+        // El APK no comprueba `success`: en una respuesta 2xx parsea
+        // `data` directamente. Los errores HTTP ya los ha convertido
+        // PasenApiClient en excepciones antes de llegar aquí.
 
         val sectionsArray = responseJson.optJSONArray("data") ?: return emptyList()
         val sections = mutableListOf<PasenInfoSection>()

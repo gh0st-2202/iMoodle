@@ -4,15 +4,16 @@
 
     <item
         android:id="@+id/action_course_grades"
-        android:icon="@drawable/ic_grade"
         android:title="@string/menu_grades"
-        app:iconTint="?attr/appAccent"
-        app:showAsAction="ifRoom" />
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/action_course_moodle"
+        android:title="@string/action_open_in_moodle"
+        app:showAsAction="never" />
 
     <item
         android:id="@+id/action_course_export"
-        android:icon="@drawable/ic_arrow_download"
         android:title="@string/menu_export_course"
-        app:iconTint="?attr/appAccent"
-        app:showAsAction="ifRoom" />
+        app:showAsAction="never" />
 </menu>

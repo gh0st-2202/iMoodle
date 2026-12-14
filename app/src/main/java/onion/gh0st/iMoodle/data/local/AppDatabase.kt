@@ -5,9 +5,11 @@ import androidx.room.RoomDatabase
 import onion.gh0st.iMoodle.data.local.dao.AssignmentDao
 import onion.gh0st.iMoodle.data.local.dao.CalendarDao
 import onion.gh0st.iMoodle.data.local.dao.CourseDao
+import onion.gh0st.iMoodle.data.local.dao.OfflineCacheDao
 import onion.gh0st.iMoodle.data.local.entity.AssignmentEntity
 import onion.gh0st.iMoodle.data.local.entity.CalendarEventEntity
 import onion.gh0st.iMoodle.data.local.entity.CourseEntity
+import onion.gh0st.iMoodle.data.local.entity.OfflineCacheEntity
 
 /**
  * Base de datos local de la app.
@@ -33,6 +35,9 @@ import onion.gh0st.iMoodle.data.local.entity.CourseEntity
  * - **Eventos de calendario** (`calendar_events`): la agenda de
  *   Moodle (entregas, exámenes, eventos del curso) de los próximos
  *   30 días.
+ * - **Caché offline** (`offline_cache`): contenido de curso, páginas,
+ *   libros, notas y foros persistido como JSON para poder abrirlo sin
+ *   conexión.
  *
  * No se guarda nada más: ni credenciales, ni tokens, ni horarios de
  * Pasen, ni datos de perfil. Cada cosa tiene su propio almacén.
@@ -46,7 +51,7 @@ import onion.gh0st.iMoodle.data.local.entity.CourseEntity
  * Room borra la base de datos y la recrea vacía, perdiendo los datos
  * del usuario.
  *
- * En este proyecto, la versión actual es **5**. El histórico completo
+ * En este proyecto, la versión actual es **6**. El histórico completo
  * y la política de migraciones están documentados en [Migrations].
  *
  * ## Sobre `exportSchema`
@@ -69,8 +74,9 @@ import onion.gh0st.iMoodle.data.local.entity.CourseEntity
         CourseEntity::class,
         AssignmentEntity::class,
         CalendarEventEntity::class,
+        OfflineCacheEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -96,4 +102,12 @@ abstract class AppDatabase : RoomDatabase() {
      *   `calendar_events`.
      */
     abstract fun calendarDao(): CalendarDao
+
+    /**
+     * DAO de la caché offline genérica.
+     *
+     * @return El DAO con las operaciones sobre la tabla
+     *   `offline_cache`.
+     */
+    abstract fun offlineCacheDao(): OfflineCacheDao
 }

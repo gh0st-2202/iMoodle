@@ -5,12 +5,13 @@ package onion.gh0st.iMoodle.domain.model.pasen
  *
  * ## Por qué es flexible
  *
- * El endpoint `get-notas-convocatorias` de iPasen no está
- * documentado con precisión en el README del proyecto (`subjects` se
- * tipa como `List<Any>`). Para no bloquear la funcionalidad, el
- * parser conserva **todos** los campos que iPasen envíe para la
- * asignatura en [fields], además de intentar extraer los más habituales
- * ([grade], [average], [annotation]) por su nombre.
+ * El DTO documentado del APK define `subjects[]` con
+ * `code`, `subject`, `score`, `color` y `observations[]`
+ * (`{date, detail, isTutor, teacher}`). Para no perder información si
+ * la Junta añade o cambia campos, el parser conserva **todos** los
+ * campos recibidos en [fields], además de extraer los más habituales
+ * ([grade] desde `score`, [average] desde alias antiguos y
+ * [annotation] desde el texto o desde `observations[].detail`).
  *
  * Así, aunque los nombres reales difieran, la pantalla sigue pintando
  * la información disponible en lugar de fallar.

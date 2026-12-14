@@ -35,6 +35,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * - **v4 → v5**: migración no-op (no cambia nada). Sirve para
  *   establecer el patrón de migraciones reales. A partir de aquí,
  *   todas las migraciones son reales.
+ * - **v5 → v6**: añade la tabla `offline_cache` (contenido de curso,
+ *   páginas, libros, notas y foros) y la columna `url` a
+ *   `calendar_events` (enlace del evento para abrirlo desde la
+ *   Agenda).
  *
  * ## Política de migraciones
  *
@@ -48,10 +52,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  *
  * ## Cómo añadir una migración nueva
  *
- * 1. **Subir la versión**: cambiar `version = 5` a `version = 6` en
+ * 1. **Subir la versión**: cambiar `version = 6` a `version = 7` en
  *    `AppDatabase`.
  * 2. **Escribir la migración**: añadir un
- *    `val MIGRATION_5_6 = object : Migration(5, 6) { ... }` con el
+ *    `val MIGRATION_6_7 = object : Migration(6, 7) { ... }` con el
  *    SQL necesario.
  * 3. **Registrarla**: añadirla al array [ALL].
  * 4. **Añadir un test**: escribir un test instrumentado con
@@ -88,6 +92,35 @@ internal object Migrations {
     }
 
     /**
+     * Migración **v5 → v6**: caché offline y URL de los eventos.
+     *
+     * ## Qué añade
+     *
+     * 1. La tabla `offline_cache`, que guarda contenido de Moodle en
+     *    formato JSON para poder abrirlo sin conexión.
+     * 2. La columna `url` en `calendar_events`, que permite abrir un
+     *    evento de la agenda aunque la app no tenga una pantalla
+     *    nativa para ese tipo de módulo.
+     *
+     * ## Por qué la URL es opcional
+     *
+     * Porque los eventos que no corresponden a un módulo (por ejemplo,
+     * un festivo) no tienen enlace. Se guarda `NULL` en ese caso.
+     */
+    val MIGRATION_5_6 = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS offline_cache (" +
+                    "cacheKey TEXT NOT NULL, " +
+                    "payload TEXT NOT NULL, " +
+                    "updatedAt INTEGER NOT NULL, " +
+                    "PRIMARY KEY(cacheKey))",
+            )
+            db.execSQL("ALTER TABLE calendar_events ADD COLUMN url TEXT")
+        }
+    }
+
+    /**
      * Lista de todas las migraciones reales.
      *
      * Se registra en `DatabaseModule` con
@@ -101,5 +134,5 @@ internal object Migrations {
      * 3 y la app está en la 5, buscaría 3→4 y 4→5, y las aplicaría
      * en orden.
      */
-    val ALL = arrayOf(MIGRATION_4_5)
+    val ALL = arrayOf(MIGRATION_4_5, MIGRATION_5_6)
 }

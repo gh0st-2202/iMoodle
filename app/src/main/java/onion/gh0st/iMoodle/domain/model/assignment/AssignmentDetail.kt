@@ -29,6 +29,9 @@ import onion.gh0st.iMoodle.domain.model.course.CourseFile
  * @property submissionGraded Un booleano (verdadero/falso) que dice si ya te han corregido la tarea.
  * @property canSubmit Un booleano que dice si TIENES PERMISO para entregar. Se calcula mirando la ventana real de entrega (apertura y cierre duro) y lo que dice Moodle. La fecha límite (`dueDate`) no cierra la entrega: solo indica cuándo pasa a contar como tardía.
  * @property canEdit Un booleano que dice si TIENES PERMISO para modificar o borrar la entrega que ya hiciste.
+ * @property requiresSubmitButton Un booleano que dice si la tarea exige pulsar «Entregar» para enviarla a
+ *   calificar (ajuste «Require students click submit button» / `submissiondrafts` de Moodle). Si es `false`,
+ *   Moodle marca la entrega como enviada en cuanto se guarda y no hay que llamar a `submit_for_grading`.
  * @property lastAttemptDate La fecha de tu último intento de entrega.
  * @property submissionId El número interno de tu entrega. Es vital para poder leer o escribir comentarios en ella. Si no has entregado nada, es `null`.
  * @property files Lista de archivos que el profesor ha adjuntado a las instrucciones (PDFs, plantillas...).
@@ -56,6 +59,7 @@ data class AssignmentDetail(
     val submissionGraded: Boolean,
     val canSubmit: Boolean,
     val canEdit: Boolean,
+    val requiresSubmitButton: Boolean = true,
     val lastAttemptDate: Long?,
     val submissionId: Int? = null,
     val files: List<CourseFile> = emptyList(),

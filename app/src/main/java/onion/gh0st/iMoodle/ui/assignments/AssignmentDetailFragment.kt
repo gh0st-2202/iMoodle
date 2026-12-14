@@ -37,6 +37,7 @@ import onion.gh0st.iMoodle.ui.common.applyImeBottomInset
 import onion.gh0st.iMoodle.ui.common.applySystemBarsInsets
 import onion.gh0st.iMoodle.ui.common.resolveColorAttr
 import onion.gh0st.iMoodle.ui.common.showToast
+import onion.gh0st.iMoodle.ui.common.tintOverflowIcon
 import onion.gh0st.iMoodle.ui.files.CourseFileActionDialog
 import onion.gh0st.iMoodle.ui.files.CourseFileOpener
 import onion.gh0st.iMoodle.ui.files.listIconRes
@@ -110,12 +111,51 @@ class AssignmentDetailFragment : Fragment(R.layout.fragment_assignment_detail) {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val binding = FragmentAssignmentDetailBinding.bind(view)
         binding.toolbarAssign.setNavigationOnClickListener { parentFragmentManager.popBackStack() }
+        setupToolbarMenu(binding)
         binding.appBarAssign.applySystemBarsInsets()
         setupSubmitButton(binding)
         setupDeleteButton(binding)
         setupPostCommentButton(binding)
         setupKeyboardInsets(binding)
         observeUi(binding)
+    }
+
+    /**
+     * Añade el menú ⋮ con la acción «Abrir en Moodle».
+     *
+     * Se usa el desbordamiento para dejar sitio a futuras acciones y
+     * mantener el mismo patrón que el detalle del curso.
+     *
+     * @param binding Vistas de la pantalla.
+     */
+    private fun setupToolbarMenu(binding: FragmentAssignmentDetailBinding) {
+        binding.toolbarAssign.inflateMenu(R.menu.menu_assignment_detail)
+        binding.toolbarAssign.tintOverflowIcon()
+        binding.toolbarAssign.setOnMenuItemClickListener { menuItem ->
+            when (menuItem.itemId) {
+                R.id.action_assignment_moodle -> {
+                    openInMoodle()
+                    true
+                }
+
+                else -> false
+            }
+        }
+    }
+
+    /**
+     * Abre la tarea en el WebView autenticado de Moodle.
+     *
+     * Si el detalle aún no está cargado o no hay sesión web, se avisa
+     * en lugar de abrir una URL a medias.
+     */
+    private fun openInMoodle() {
+        val url = viewModel.moodleAssignmentUrl()
+        if (url == null) {
+            showToast(R.string.error_moodle_unavailable)
+            return
+        }
+        WebLinks.open(requireContext(), url)
     }
 
     /**

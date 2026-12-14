@@ -29,13 +29,23 @@ class PasenScheduleParserTest {
     }
 
     @Test
-    fun `throws when success is false`() {
+    fun `ignores success and parses data like the APK`() {
+        val slots = PasenScheduleParser.parse(
+            """{"success":false,"data":[{"day":"Lunes","subject":"Acceso a datos"}]}""",
+        )
+
+        assertEquals(1, slots.size)
+        assertEquals("Lunes", slots.single().day)
+        assertEquals("Acceso a datos", slots.single().subject)
+    }
+
+    @Test
+    fun `a response without data throws`() {
         val exception = runCatching {
             PasenScheduleParser.parse("""{"success":false,"message":"Token expirado"}""")
         }.exceptionOrNull()
 
         assertTrue(exception is IllegalStateException)
-        assertEquals("Token expirado", exception?.message)
     }
 
     @Test

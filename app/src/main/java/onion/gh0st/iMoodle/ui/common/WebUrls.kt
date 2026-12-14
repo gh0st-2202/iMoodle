@@ -2,7 +2,7 @@ package onion.gh0st.iMoodle.ui.common
 
 /**
  * Utilidad para validar URLs que vienen del servidor antes de
- * abrirlas en otra app.
+ * abrirlas en otra app y para construir URLs canónicas de Moodle.
  *
  * ## Qué problema resuelve
  *
@@ -31,6 +31,8 @@ package onion.gh0st.iMoodle.ui.common
  *
  * - `CourseDetailFragment.openUrl`: antes de lanzar el `ACTION_VIEW`
  *   para un módulo `url`.
+ * - `CourseDetailViewModel` y `AssignmentDetailViewModel`: para
+ *   construir las URLs de «Abrir en Moodle».
  */
 object WebUrls {
 
@@ -94,6 +96,30 @@ object WebUrls {
      */
     fun toInlineDisplayUrl(url: String): String =
         FORCED_DOWNLOAD_ONE.replace(url, "$1forcedownload=0")
+
+    /**
+     * Construye la URL canónica de un curso en Moodle.
+     *
+     * Se usa desde el menú ⋮ del detalle del curso para abrirlo en el
+     * WebView autenticado. La base ya incluye el centro
+     * (`…/centros/<slug>`), así que solo hay que añadir la ruta.
+     *
+     * @param moodleBase Base de Moodle del centro, sin barra final.
+     * @param courseId ID del curso.
+     * @return URL absoluta de la portada del curso.
+     */
+    fun moodleCourseUrl(moodleBase: String, courseId: Int): String =
+        "${moodleBase.trimEnd('/')}/course/view.php?id=$courseId"
+
+    /**
+     * Construye la URL canónica de una tarea en Moodle.
+     *
+     * @param moodleBase Base de Moodle del centro, sin barra final.
+     * @param cmId ID del módulo de la tarea.
+     * @return URL absoluta de la tarea.
+     */
+    fun moodleAssignmentUrl(moodleBase: String, cmId: Int): String =
+        "${moodleBase.trimEnd('/')}/mod/assign/view.php?id=$cmId"
 
     /** `forcedownload=1` como parámetro de query, con su separador. */
     private val FORCED_DOWNLOAD_ONE = Regex("([?&])forcedownload=(?:1|true)\\b", RegexOption.IGNORE_CASE)

@@ -19,13 +19,22 @@ package onion.gh0st.iMoodle.domain.model.forum
  * La app simplifica esto: solo distingue entre "mensaje inicial"
  * (`isReply = false`) y "respuesta" (`isReply = true`). No muestra la
  * jerarquía de respuestas: las ordena por fecha, como una
- * conversación lineal. Es suficiente para un foro de consulta.
+ * conversación lineal. Es suficiente para un foro de consulta. Esta
+ * decisión está documentada a propósito: la jerarquía real se pierde
+ * en favor de una lectura simple en pantallas pequeñas.
  *
- * ## Quién lo usa
+ * ## Sobre los permisos
  *
- * - `MoodleForumRepository` lo construye a partir del JSON de
- *   Moodle.
- * - `DiscussionAdapter` lo usa para mostrar la lista de posts.
+ * `canEdit` y `canDelete` vienen de `capabilities` en la respuesta de
+ * Moodle. No se calculan en la app: el servidor es la autoridad. Si
+ * Moodle no los devuelve, se asume `false` y no se muestran las
+ * acciones.
+ *
+ * ## Sobre los adjuntos
+ *
+ * `attachments` contiene los archivos subidos junto al mensaje
+ * (distintos de las imágenes incrustadas en el HTML). La UI los
+ * muestra como una lista de enlaces.
  *
  * @property id ID interno del post en Moodle.
  * @property subject Asunto visible del mensaje.
@@ -37,6 +46,15 @@ package onion.gh0st.iMoodle.domain.model.forum
  *   Moodle no la informa, vale `0`.
  * @property isReply `true` si el post responde a otro mensaje (tiene
  *   `parentid > 0`), `false` si es el mensaje inicial del hilo.
+ * @property authorId ID del autor, o `null` si Moodle no lo informa.
+ * @property attachments Archivos adjuntos al mensaje.
+ * @property isUnread `true` si el post no se ha leído todavía.
+ * @property isDeleted `true` si el post fue borrado (Moodle puede
+ *   conservar el hueco en el hilo).
+ * @property canEdit `true` si el usuario actual puede editarlo.
+ * @property canDelete `true` si el usuario actual puede borrarlo.
+ * @property modified Fecha de la última edición en **segundos**, o
+ *   `null` si nunca se ha editado.
  */
 data class ForumPost(
     val id: Int,
@@ -45,4 +63,11 @@ data class ForumPost(
     val author: String,
     val created: Long,
     val isReply: Boolean,
+    val authorId: Int? = null,
+    val attachments: List<ForumAttachment> = emptyList(),
+    val isUnread: Boolean = false,
+    val isDeleted: Boolean = false,
+    val canEdit: Boolean = false,
+    val canDelete: Boolean = false,
+    val modified: Long? = null,
 )

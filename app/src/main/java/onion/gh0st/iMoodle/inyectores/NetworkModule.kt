@@ -1,10 +1,14 @@
 package onion.gh0st.iMoodle.inyectores
 
+import android.content.Context
+import android.os.Build
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import okhttp3.OkHttpClient
+import onion.gh0st.iMoodle.api.pasen.config.PasenConfig
 import onion.gh0st.iMoodle.api.pasen.network.PasenApiClient
 import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
@@ -107,11 +111,30 @@ object NetworkModule {
      * cookies no intervienen, así que no hace falta un
      * `CookieManager` específico.
      *
+     * ## User-Agent
+     *
+     * El APK construye el `User-Agent` con los datos reales del
+     * dispositivo (`Build.MANUFACTURER`, `Build.MODEL`,
+     * `Build.VERSION.RELEASE` y la densidad de pantalla). Aquí se hace
+     * lo mismo para que las rutas que lo exigen (login, versión) se
+     * comporten igual que la app oficial.
+     *
      * @param okHttpClient Cliente HTTP base.
+     * @param context Contexto de aplicación para leer la densidad.
      * @return El cliente de Pasen.
      */
     @Provides
     @Singleton
-    fun providePasenApiClient(okHttpClient: OkHttpClient): PasenApiClient =
-        PasenApiClient(okHttpClient)
+    fun providePasenApiClient(
+        okHttpClient: OkHttpClient,
+        @ApplicationContext context: Context,
+    ): PasenApiClient = PasenApiClient(
+        client = okHttpClient,
+        userAgent = PasenConfig.userAgent(
+            manufacturer = Build.MANUFACTURER,
+            model = Build.MODEL,
+            androidRelease = Build.VERSION.RELEASE,
+            density = context.resources.displayMetrics.density,
+        ),
+    )
 }

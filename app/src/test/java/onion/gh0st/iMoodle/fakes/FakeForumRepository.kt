@@ -40,6 +40,31 @@ class FakeForumRepository : ForumRepository {
     var lastReply: Triple<Int, String, String>? = null
         private set
 
+    /** Última edición registrada: `(postId, subject, message)`. */
+    var lastUpdate: Triple<Int, String, String>? = null
+        private set
+
+    /** Último post borrado. */
+    var lastDeletedPostId: Int? = null
+        private set
+
+    /** Última suscripción registrada: `(forumId, discussionId, subscribed)`. */
+    var lastSubscription: Triple<Int, Int, Boolean>? = null
+        private set
+
+    /** Última discusión marcada como leída. */
+    var lastReadDiscussionId: Int? = null
+        private set
+
+    /** Resultado devuelto por [updatePost]. */
+    var updatePostResult: Boolean = true
+
+    /** Resultado devuelto por [deletePost]. */
+    var deletePostResult: Boolean = true
+
+    /** Resultado devuelto por [setSubscription]. */
+    var setSubscriptionResult: Boolean = true
+
     /**
      * Devuelve [discussions] o lanza [discussionsError].
      *
@@ -100,5 +125,28 @@ class FakeForumRepository : ForumRepository {
         addReplyError?.let { throw it }
         lastReply = Triple(parentPostId, subject, message)
         return 2
+    }
+
+    override suspend fun updatePost(postId: Int, subject: String, message: String): Boolean {
+        lastUpdate = Triple(postId, subject, message)
+        return updatePostResult
+    }
+
+    override suspend fun deletePost(postId: Int): Boolean {
+        lastDeletedPostId = postId
+        return deletePostResult
+    }
+
+    override suspend fun setSubscription(
+        forumId: Int,
+        discussionId: Int,
+        subscribed: Boolean,
+    ): Boolean {
+        lastSubscription = Triple(forumId, discussionId, subscribed)
+        return setSubscriptionResult
+    }
+
+    override suspend fun markDiscussionRead(discussionId: Int) {
+        lastReadDiscussionId = discussionId
     }
 }

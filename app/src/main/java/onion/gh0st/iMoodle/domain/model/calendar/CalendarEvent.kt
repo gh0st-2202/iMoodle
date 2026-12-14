@@ -64,6 +64,10 @@ package onion.gh0st.iMoodle.domain.model.calendar
  * @property instanceId ID de la instancia del módulo asociado, o
  *   `null` si el evento no corresponde a ningún módulo navegable.
  *   Permite abrir la pantalla correspondiente al pulsar el evento.
+ * @property url Enlace del evento en Moodle, o `null` si no tiene.
+ *   Se usa como último recurso para abrir el evento en el WebView
+ *   autenticado cuando la app no tiene una pantalla nativa para ese
+ *   tipo de módulo.
  */
 data class CalendarEvent(
     val id: Int,
@@ -75,4 +79,5 @@ data class CalendarEvent(
     val courseName: String?,
     val eventType: String,
     val instanceId: Int?,
+    val url: String? = null,
 )

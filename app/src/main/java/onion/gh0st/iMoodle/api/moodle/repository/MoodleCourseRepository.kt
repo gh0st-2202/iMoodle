@@ -11,8 +11,11 @@ import onion.gh0st.iMoodle.data.local.InlineTransactionRunner
 import onion.gh0st.iMoodle.data.local.TransactionRunner
 import onion.gh0st.iMoodle.data.local.dao.AssignmentDao
 import onion.gh0st.iMoodle.data.local.dao.CourseDao
+import onion.gh0st.iMoodle.data.local.dao.NoOpOfflineCacheDao
+import onion.gh0st.iMoodle.data.local.dao.OfflineCacheDao
 import onion.gh0st.iMoodle.data.local.entity.AssignmentEntity
 import onion.gh0st.iMoodle.data.local.entity.CourseEntity
+import onion.gh0st.iMoodle.data.local.entity.OfflineCacheEntity
 import onion.gh0st.iMoodle.data.local.relation.CourseWithAssignments
 import onion.gh0st.iMoodle.domain.model.book.BookChapter
 import onion.gh0st.iMoodle.domain.model.book.BookContent
@@ -51,15 +54,21 @@ import javax.inject.Singleton
  * Así el listado se abre al instante, aunque no haya conexión, y los
  * datos que el usuario ya había visto siguen ahí.
  *
- * ## Caché en memoria para los contenidos
+ * ## Caché de contenidos: memoria + Room
  *
- * El listado de cursos es pequeño y se puede persistir en Room sin
- * problema. Pero el contenido de un curso (secciones, módulos,
- * archivos) es mucho más grande y cambia poco. Cachearlo en Room
- * añadiría complejidad (transacciones, invalidación por módulo, etc.)
- * sin mucho beneficio. Por eso se cachea solo en memoria, con un
- * `LruCache`: cuando el usuario entra por primera vez en un curso, se
- * descarga; las siguientes visitas son instantáneas.
+ * El contenido de un curso (secciones, módulos, archivos) es más
+ * grande que el listado y cambia poco. Se cachea en dos niveles:
+ *
+ * - **Memoria** (`LruCache`): las visitas dentro de la misma sesión
+ *   son instantáneas y no tocan ni la red ni el disco.
+ * - **Room** (`offline_cache`): la respuesta cruda de Moodle se
+ *   persiste para que el curso se pueda abrir sin conexión y entre
+ *   arranques de la app.
+ *
+ * El `payload` guardado es el JSON original de Moodle, **sin token**.
+ * Al leerlo se vuelve a interpretar y se añade el token vigente a las
+ * URLs de los archivos. Así la base de datos no contiene credenciales
+ * y las URLs siguen funcionando tras un refresco de token.
  *
  * ## Sobre las URLs de las imágenes
  *
@@ -80,6 +89,8 @@ import javax.inject.Singleton
  * @param sessionApi Fuente del cliente REST autenticado.
  * @param courseDao DAO de cursos de Room.
  * @param assignmentDao DAO de tareas de Room.
+ * @param offlineCacheDao Caché persistente de contenidos, páginas,
+ *   libros y URLs externas.
  * @param transactionRunner Ejecutor de transacciones.
  */
 @Singleton
@@ -87,6 +98,7 @@ class MoodleCourseRepository @Inject constructor(
     private val sessionApi: SessionApiProvider,
     private val courseDao: CourseDao,
     private val assignmentDao: AssignmentDao,
+    private val offlineCacheDao: OfflineCacheDao = NoOpOfflineCacheDao,
     private val transactionRunner: TransactionRunner = InlineTransactionRunner,
 ) : CourseRepository {
 
@@ -234,15 +246,48 @@ class MoodleCourseRepository @Inject constructor(
         courseId: Int,
         forceRefresh: Boolean,
     ): List<CourseContent> {
+        val currentToken = currentAuth()?.first
         if (!forceRefresh) {
-            val currentToken = currentAuth()?.first
             courseContentsCache.get(courseId)
                 ?.takeIf { cachedEntry -> cachedEntry.token == currentToken }
                 ?.let { cachedEntry -> return cachedEntry.contents }
+            readCachedContents(courseId)?.let { cachedContents ->
+                courseContentsCache.put(courseId, CachedContents(currentToken, cachedContents))
+                return cachedContents
+            }
         }
-        val fetchedContents = fetchCourseContents(courseId)
-        courseContentsCache.put(courseId, CachedContents(currentAuth()?.first, fetchedContents))
+
+        val fetchedRawJson = runCatchingCancellable { fetchCourseContentsRaw(courseId) }
+            .getOrElse { failure ->
+                // Sin red: si hay una copia persistida, se usa en lugar
+                // de dejar la pantalla vacía.
+                readCachedContents(courseId)?.let { cachedContents ->
+                    courseContentsCache.put(courseId, CachedContents(currentToken, cachedContents))
+                    return cachedContents
+                }
+                throw failure
+            }
+        offlineCacheDao.put(
+            OfflineCacheEntity(
+                cacheKey = contentsCacheKey(courseId),
+                payload = fetchedRawJson,
+                updatedAt = System.currentTimeMillis(),
+            ),
+        )
+        val fetchedContents = parseContents(fetchedRawJson)
+        courseContentsCache.put(courseId, CachedContents(currentToken, fetchedContents))
         return fetchedContents
+    }
+
+    /**
+     * Lee los contenidos persistidos de un curso y los interpreta.
+     *
+     * @param courseId ID del curso.
+     * @return Secciones persistidas, o `null` si no hay copia válida.
+     */
+    private suspend fun readCachedContents(courseId: Int): List<CourseContent>? {
+        val cachedPayload = offlineCacheDao.get(contentsCacheKey(courseId)) ?: return null
+        return runCatchingCancellable { parseContents(cachedPayload) }.getOrNull()
     }
 
     /**
@@ -271,13 +316,26 @@ class MoodleCourseRepository @Inject constructor(
         courseId: Int,
         instanceId: Int,
         forceRefresh: Boolean,
-    ): String? = runCatchingCancellable {
-        val requestParams = MoodleParams().apply {
-            putArray("courseids", listOf(courseId))
+    ): String? {
+        val cacheKey = urlCacheKey(courseId, instanceId)
+        if (!forceRefresh) {
+            offlineCacheDao.get(cacheKey)?.let { cachedUrl -> return cachedUrl }
         }
-        val urlsResponseJson = JSONObject(callRest("mod_url_get_urls_by_courses", requestParams))
-        findExternalUrl(urlsResponseJson.optJSONArray("urls"), instanceId)
-    }.getOrNull()
+        val fetchedUrl = runCatchingCancellable {
+            val requestParams = MoodleParams().apply {
+                putArray("courseids", listOf(courseId))
+            }
+            val urlsResponseJson = JSONObject(callRest("mod_url_get_urls_by_courses", requestParams))
+            findExternalUrl(urlsResponseJson.optJSONArray("urls"), instanceId)
+        }.getOrNull()
+        if (fetchedUrl != null) {
+            offlineCacheDao.put(
+                OfflineCacheEntity(cacheKey, fetchedUrl, System.currentTimeMillis()),
+            )
+            return fetchedUrl
+        }
+        return offlineCacheDao.get(cacheKey)
+    }
 
     /**
      * Limpia las cachés en memoria del repositorio.
@@ -296,25 +354,103 @@ class MoodleCourseRepository @Inject constructor(
         courseId: Int,
         instanceId: Int,
         forceRefresh: Boolean,
-    ): PageContent? = runCatchingCancellable {
-        val requestParams = MoodleParams().apply {
-            putArray("courseids", listOf(courseId))
+    ): PageContent? {
+        val cacheKey = pageCacheKey(courseId, instanceId)
+        if (!forceRefresh) {
+            readCachedPage(cacheKey)?.let { cachedPage -> return cachedPage }
         }
-        val responseJson = JSONObject(callRest("mod_page_get_pages_by_courses", requestParams))
-        findPage(responseJson.optJSONArray("pages"), instanceId)
-    }.getOrNull()
+        val fetchedPage = runCatchingCancellable {
+            val requestParams = MoodleParams().apply {
+                putArray("courseids", listOf(courseId))
+            }
+            val responseJson = JSONObject(callRest("mod_page_get_pages_by_courses", requestParams))
+            findPage(responseJson.optJSONArray("pages"), instanceId)
+        }.getOrNull()
+        if (fetchedPage != null) {
+            writeCachedPage(cacheKey, fetchedPage)
+            return fetchedPage
+        }
+        return readCachedPage(cacheKey)
+    }
 
     override suspend fun getBookContent(
         courseId: Int,
         instanceId: Int,
         forceRefresh: Boolean,
-    ): BookContent? = runCatchingCancellable {
-        val requestParams = MoodleParams().apply {
-            putArray("courseids", listOf(courseId))
+    ): BookContent? {
+        val cacheKey = bookCacheKey(courseId, instanceId)
+        if (!forceRefresh) {
+            readCachedBook(cacheKey)?.let { cachedBook -> return cachedBook }
         }
-        val responseJson = JSONObject(callRest("mod_book_get_books_by_courses", requestParams))
-        findBook(responseJson.optJSONArray("books"), instanceId)
-    }.getOrNull()
+        val fetchedBook = runCatchingCancellable {
+            val requestParams = MoodleParams().apply {
+                putArray("courseids", listOf(courseId))
+            }
+            val responseJson = JSONObject(callRest("mod_book_get_books_by_courses", requestParams))
+            findBook(responseJson.optJSONArray("books"), instanceId)
+        }.getOrNull()
+        if (fetchedBook != null) {
+            writeCachedBook(cacheKey, fetchedBook)
+            return fetchedBook
+        }
+        return readCachedBook(cacheKey)
+    }
+
+    // --- Serialización de la caché offline ---
+
+    private suspend fun readCachedPage(cacheKey: String): PageContent? =
+        offlineCacheDao.get(cacheKey)?.let { payload ->
+            runCatchingCancellable {
+                val pageJson = JSONObject(payload)
+                PageContent(
+                    name = pageJson.optString("name"),
+                    content = pageJson.optString("content"),
+                )
+            }.getOrNull()
+        }
+
+    private suspend fun writeCachedPage(cacheKey: String, page: PageContent) {
+        val payload = JSONObject()
+            .put("name", page.name)
+            .put("content", page.content)
+            .toString()
+        offlineCacheDao.put(OfflineCacheEntity(cacheKey, payload, System.currentTimeMillis()))
+    }
+
+    private suspend fun readCachedBook(cacheKey: String): BookContent? =
+        offlineCacheDao.get(cacheKey)?.let { payload ->
+            runCatchingCancellable {
+                val bookJson = JSONObject(payload)
+                val chapters = bookJson.optJSONArray("chapters").objects().map { chapterJson ->
+                    BookChapter(
+                        title = chapterJson.optString("title"),
+                        content = chapterJson.optString("content"),
+                    )
+                }
+                BookContent(
+                    name = bookJson.optString("name"),
+                    intro = bookJson.optString("intro", "").takeIf { it.isNotBlank() },
+                    chapters = chapters,
+                )
+            }.getOrNull()
+        }
+
+    private suspend fun writeCachedBook(cacheKey: String, book: BookContent) {
+        val chapters = JSONArray()
+        book.chapters.forEach { chapter ->
+            chapters.put(
+                JSONObject()
+                    .put("title", chapter.title)
+                    .put("content", chapter.content),
+            )
+        }
+        val payload = JSONObject()
+            .put("name", book.name)
+            .put("intro", book.intro.orEmpty())
+            .put("chapters", chapters)
+            .toString()
+        offlineCacheDao.put(OfflineCacheEntity(cacheKey, payload, System.currentTimeMillis()))
+    }
 
     private fun findPage(pages: org.json.JSONArray?, instanceId: Int): PageContent? {
         if (pages == null) return null
@@ -360,14 +496,31 @@ class MoodleCourseRepository @Inject constructor(
     // --- Obtención de datos de red ---
 
     /**
-     * Descarga los contenidos de un curso desde la red.
+     * Descarga el JSON crudo de los contenidos de un curso.
+     *
+     * ## Por qué se devuelve el JSON y no la lista
+     *
+     * Porque el mismo texto se guarda en la caché offline y se
+     * interpreta después. Guardar el JSON original evita tener que
+     * inventar un formato propio y permite reutilizar
+     * [parseSection] tanto para la red como para la caché.
      *
      * @param courseId ID del curso.
+     * @return Respuesta JSON de `core_course_get_contents`.
+     */
+    private suspend fun fetchCourseContentsRaw(courseId: Int): String {
+        val requestParams = MoodleParams().apply { put("courseid", courseId) }
+        return callRest("core_course_get_contents", requestParams)
+    }
+
+    /**
+     * Interpreta el JSON de contenidos de un curso.
+     *
+     * @param rawJson Respuesta de `core_course_get_contents`.
      * @return Lista de secciones con módulos parseados.
      */
-    private suspend fun fetchCourseContents(courseId: Int): List<CourseContent> {
-        val requestParams = MoodleParams().apply { put("courseid", courseId) }
-        val sectionsJson = JSONArray(callRest("core_course_get_contents", requestParams))
+    private fun parseContents(rawJson: String): List<CourseContent> {
+        val sectionsJson = JSONArray(rawJson)
         return (0 until sectionsJson.length()).map { sectionIndex ->
             parseSection(sectionsJson.getJSONObject(sectionIndex))
         }
@@ -631,6 +784,44 @@ class MoodleCourseRepository @Inject constructor(
             .optString("fileurl", "")
             .takeIf { it.isNotEmpty() }
     }
+
+    /**
+     * Clave de caché de los contenidos de un curso.
+     *
+     * @param courseId ID del curso.
+     * @return Clave única en `offline_cache`.
+     */
+    private fun contentsCacheKey(courseId: Int): String = "contents:$courseId"
+
+    /**
+     * Clave de caché de una página.
+     *
+     * @param courseId ID del curso.
+     * @param instanceId ID de la instancia del módulo.
+     * @return Clave única en `offline_cache`.
+     */
+    private fun pageCacheKey(courseId: Int, instanceId: Int): String =
+        "page:$courseId:$instanceId"
+
+    /**
+     * Clave de caché de un libro.
+     *
+     * @param courseId ID del curso.
+     * @param instanceId ID de la instancia del módulo.
+     * @return Clave única en `offline_cache`.
+     */
+    private fun bookCacheKey(courseId: Int, instanceId: Int): String =
+        "book:$courseId:$instanceId"
+
+    /**
+     * Clave de caché de la URL externa de un módulo `url`.
+     *
+     * @param courseId ID del curso.
+     * @param instanceId ID de la instancia del módulo.
+     * @return Clave única en `offline_cache`.
+     */
+    private fun urlCacheKey(courseId: Int, instanceId: Int): String =
+        "url:$courseId:$instanceId"
 
     private companion object {
         /**

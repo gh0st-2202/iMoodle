@@ -2,6 +2,10 @@ package onion.gh0st.iMoodle.api.moodle.repository
 
 import onion.gh0st.iMoodle.api.moodle.auth.SessionApiProvider
 import onion.gh0st.iMoodle.api.moodle.network.MoodleParams
+import onion.gh0st.iMoodle.core.runCatchingCancellable
+import onion.gh0st.iMoodle.data.local.dao.NoOpOfflineCacheDao
+import onion.gh0st.iMoodle.data.local.dao.OfflineCacheDao
+import onion.gh0st.iMoodle.data.local.entity.OfflineCacheEntity
 import onion.gh0st.iMoodle.domain.model.grade.CourseGrade
 import onion.gh0st.iMoodle.domain.model.grade.GradeItem
 import onion.gh0st.iMoodle.domain.repository.grade.GradeRepository
@@ -28,10 +32,13 @@ import javax.inject.Singleton
  * escala, estado y comentario de retroalimentación.
  *
  * @param sessionApi Fuente del cliente REST autenticado.
+ * @param offlineCacheDao Caché persistente con la última respuesta de
+ *   notas, para poder consultarlas sin conexión.
  */
 @Singleton
 class MoodleGradeRepository @Inject constructor(
     private val sessionApi: SessionApiProvider,
+    private val offlineCacheDao: OfflineCacheDao = NoOpOfflineCacheDao,
 ) : GradeRepository {
 
     /**
@@ -48,17 +55,60 @@ class MoodleGradeRepository @Inject constructor(
      * @throws IllegalStateException si Moodle no devuelve notas.
      */
     override suspend fun getCourseGrades(courseId: Int, userId: Int?): CourseGrade {
-        val requestParams = MoodleParams().apply {
-            put("courseid", courseId)
-            put("userid", userId)
+        val cacheKey = gradesCacheKey(courseId, userId)
+        val fetchedRawJson = runCatchingCancellable {
+            val requestParams = MoodleParams().apply {
+                put("courseid", courseId)
+                put("userid", userId)
+            }
+            sessionApi.requireApi().callREST("gradereport_user_get_grade_items", requestParams)
+        }.getOrNull()
+
+        if (fetchedRawJson != null) {
+            val parsedGrades = runCatchingCancellable {
+                parseRawGrades(fetchedRawJson, courseId)
+            }
+            parsedGrades.getOrNull()?.let { grades ->
+                offlineCacheDao.put(
+                    OfflineCacheEntity(cacheKey, fetchedRawJson, System.currentTimeMillis()),
+                )
+                return grades
+            }
+            offlineCacheDao.get(cacheKey)?.let { cachedRawJson ->
+                return parseRawGrades(cachedRawJson, courseId)
+            }
+            return parsedGrades.getOrThrow()
         }
-        val responseJson = JSONObject(
-            sessionApi.requireApi().callREST("gradereport_user_get_grade_items", requestParams),
-        )
+
+        val cachedRawJson = offlineCacheDao.get(cacheKey)
+            ?: error("No se pudieron obtener las notas y no hay copia sin conexión")
+        return parseRawGrades(cachedRawJson, courseId)
+    }
+
+    /**
+     * Interpreta la respuesta cruda de Moodle.
+     *
+     * @param rawJson Respuesta de `gradereport_user_get_grade_items`.
+     * @param courseId Curso pedido, por si Moodle no lo repite.
+     * @return Notas del curso.
+     * @throws IllegalStateException si no hay entrada de usuario.
+     */
+    private fun parseRawGrades(rawJson: String, courseId: Int): CourseGrade {
+        val responseJson = JSONObject(rawJson)
         val userGradeJson = responseJson.optJSONArray("usergrades").objects().firstOrNull()
             ?: error("Moodle no devolvió las notas del curso")
         return parseCourseGrade(userGradeJson, courseId)
     }
+
+    /**
+     * Construye la clave de caché de las notas.
+     *
+     * @param courseId ID del curso.
+     * @param userId ID del alumno, o `null` si se usa el del token.
+     * @return Clave única en `offline_cache`.
+     */
+    private fun gradesCacheKey(courseId: Int, userId: Int?): String =
+        "grades:$courseId:${userId ?: 0}"
 
     /**
      * Convierte la entrada de un usuario en [CourseGrade].

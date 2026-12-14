@@ -9,6 +9,7 @@ import onion.gh0st.iMoodle.R
 import onion.gh0st.iMoodle.core.runCatchingCancellable
 import onion.gh0st.iMoodle.ui.common.WebUrls
 import onion.gh0st.iMoodle.ui.common.showCustomToast
+import onion.gh0st.iMoodle.ui.common.tintOverflowIcon
 
 /**
  * Ayuda compartida para las toolbars de los navegadores integrados
@@ -37,6 +38,7 @@ internal object WebToolbarHelper {
     ) {
         toolbar.subtitle = if (showUrlSubtitle) initialUrl.orEmpty() else null
         toolbar.inflateMenu(R.menu.menu_web_view)
+        toolbar.tintOverflowIcon()
         toolbar.setOnMenuItemClickListener { item ->
             if (item.itemId != R.id.action_open_in_browser) return@setOnMenuItemClickListener false
             confirmOpenInBrowser(activity, currentUrl())

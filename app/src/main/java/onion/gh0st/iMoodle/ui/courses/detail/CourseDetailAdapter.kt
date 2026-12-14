@@ -1,5 +1,6 @@
 package onion.gh0st.iMoodle.ui.courses.detail
 
+import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.view.LayoutInflater
@@ -11,6 +12,8 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import onion.gh0st.iMoodle.R
+import onion.gh0st.iMoodle.core.ModuleIconColors
+import onion.gh0st.iMoodle.core.ThemePreferences
 import onion.gh0st.iMoodle.databinding.ItemLabelBinding
 import onion.gh0st.iMoodle.databinding.ItemModuleBinding
 import onion.gh0st.iMoodle.domain.model.course.CourseModule
@@ -291,9 +294,10 @@ class CourseDetailAdapter(
          * Binde nombre, descripción, icono, finalización y click del
          * módulo.
          *
-         * El icono se pinta en verde de acento para los módulos que
-         * tienen pantalla propia y en gris con forma de candado para
-         * los que no se pueden abrir desde la app ([ModuleType.Other]).
+         * El icono se pinta con el color de su familia (cada familia de
+         * icono tiene una paleta distinta de la app) y en gris con
+         * forma de candado para los que no se pueden abrir desde la
+         * app ([ModuleType.Other]).
          *
          * @param type Tipo de módulo (determina el icono).
          * @param onClick Callback al pulsar; se delega al
@@ -314,7 +318,7 @@ class CourseDetailAdapter(
                 if (type is ModuleType.Other) {
                     imgModuleIcon.context.getColor(R.color.texto_hint)
                 } else {
-                    imgModuleIcon.context.resolveColorAttr(R.attr.appAccent)
+                    moduleIconColor(type, imgModuleIcon.context)
                 },
             )
             bindCompletion(module, onCompletionClick)
@@ -424,6 +428,39 @@ class CourseDetailAdapter(
             is ModuleType.Scorm -> R.drawable.ic_scrom
             is ModuleType.Label -> R.drawable.ic_courses
             is ModuleType.Other -> R.drawable.ic_lock
+        }
+
+        /**
+         * Devuelve el color de cada familia de icono.
+         *
+         * Cada familia de icono recibe un color propio (`modulo_icon_*`)
+         * en lugar del acento principal, para que los iconos de los
+         * distintos tipos se distingan más rápido. El recurso se lee de
+         * las preferencias de apariencia (claves `icon_color_*`) y cae
+         * en el valor por defecto (`modulo_icon_*`) si no hay ninguna;
+         * [ModuleIconColors] resuelve el tono claro u oscuro según el
+         * modo del sistema. Los colores por defecto no coinciden con
+         * ningún color existente del proyecto y tienen definición en
+         * modo claro y modo oscuro.
+         *
+         * @param type Tipo de módulo (determina el icono).
+         * @param context Contexto para leer las preferencias.
+         * @return El color (ARGB) de la familia del icono.
+         */
+        private fun moduleIconColor(type: ModuleType, context: Context): Int {
+            val (key, defaultRes) = when (iconFor(type)) {
+                R.drawable.ic_courses -> ThemePreferences.KEY_ICON_COURSES to R.color.modulo_icon_courses
+                R.drawable.ic_messages -> ThemePreferences.KEY_ICON_MESSAGES to R.color.modulo_icon_messages
+                R.drawable.ic_glossary -> ThemePreferences.KEY_ICON_GLOSSARY to R.color.modulo_icon_glossary
+                R.drawable.ic_wiki -> ThemePreferences.KEY_ICON_WIKI to R.color.modulo_icon_wiki
+                R.drawable.ic_folder -> ThemePreferences.KEY_ICON_FOLDER to R.color.modulo_icon_folder
+                R.drawable.ic_web -> ThemePreferences.KEY_ICON_WEB to R.color.modulo_icon_web
+                R.drawable.ic_file_open -> ThemePreferences.KEY_ICON_FILE to R.color.modulo_icon_file
+                R.drawable.ic_quiz -> ThemePreferences.KEY_ICON_QUIZ to R.color.modulo_icon_quiz
+                R.drawable.ic_scrom -> ThemePreferences.KEY_ICON_SCRUM to R.color.modulo_icon_scrom
+                else -> return 0
+            }
+            return ModuleIconColors.resolveColor(context, key, defaultRes)
         }
 
         /**

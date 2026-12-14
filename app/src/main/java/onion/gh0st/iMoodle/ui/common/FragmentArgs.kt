@@ -69,6 +69,9 @@ internal object FragmentArgs {
     /** Nombre (asunto) de la discusión. */
     const val DISCUSSION_NAME = "DISCUSSION_NAME"
 
+    /** Indica si el usuario sigue la discusión al abrirla. */
+    const val DISCUSSION_SUBSCRIBED = "DISCUSSION_SUBSCRIBED"
+
     /** Identificador de la tarea (su `id` de instancia en Moodle). */
     const val ASSIGNMENT_ID = "ASSIGNMENT_ID"
 

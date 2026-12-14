@@ -87,4 +87,57 @@ object ThemePreferences {
      */
     private fun preferences(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFERENCES_FILE_NAME, Context.MODE_PRIVATE)
+
+    /** Clave del color del icono de tareas (asignaturas/libros/etiquetas). */
+    const val KEY_ICON_COURSES = "icon_color_courses"
+
+    /** Clave del color del icono de foros. */
+    const val KEY_ICON_MESSAGES = "icon_color_messages"
+
+    /** Clave del color del icono de glosario. */
+    const val KEY_ICON_GLOSSARY = "icon_color_glossary"
+
+    /** Clave del color del icono de wiki. */
+    const val KEY_ICON_WIKI = "icon_color_wiki"
+
+    /** Clave del color del icono de carpeta. */
+    const val KEY_ICON_FOLDER = "icon_color_folder"
+
+    /** Clave del color del icono de enlaces/páginas. */
+    const val KEY_ICON_WEB = "icon_color_web"
+
+    /** Clave del color del icono de archivos. */
+    const val KEY_ICON_FILE = "icon_color_file"
+
+    /** Clave del color del icono de cuestionarios. */
+    const val KEY_ICON_QUIZ = "icon_color_quiz"
+
+    /** Clave del color del icono de SCORM. */
+    const val KEY_ICON_SCRUM = "icon_color_scrum"
+
+    /**
+     * Lee el valor crudo guardado en una clave.
+     *
+     * Se usa para preferencias que han cambiado de tipo entre
+     * versiones. Los colores de icono, por ejemplo, guardaban antes un
+     * ARGB y ahora guardan el nombre del recurso: con este método se
+     * puede leer lo que haya y migrarlo sin lanzar
+     * `ClassCastException`.
+     *
+     * @param context Contexto para acceder a las preferencias.
+     * @param key Clave.
+     * @return El valor guardado, o `null` si no existe.
+     */
+    fun getRaw(context: Context, key: String): Any? = preferences(context).all[key]
+
+    /**
+     * Guarda una cadena en las preferencias de apariencia.
+     *
+     * @param context Contexto para acceder a las preferencias.
+     * @param key Clave.
+     * @param value Valor a guardar.
+     */
+    fun setString(context: Context, key: String, value: String) {
+        preferences(context).edit().putString(key, value).apply()
+    }
 }

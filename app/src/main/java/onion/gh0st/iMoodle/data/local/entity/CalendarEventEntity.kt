@@ -50,6 +50,7 @@ import androidx.room.PrimaryKey
  *   generan recordatorios.
  * @property instanceId ID de la instancia del módulo asociado, o
  *   `null` si el evento no corresponde a ningún módulo navegable.
+ * @property url Enlace del evento en Moodle, o `null` si no tiene.
  */
 @Entity(tableName = "calendar_events")
 data class CalendarEventEntity(
@@ -61,4 +62,5 @@ data class CalendarEventEntity(
     val courseName: String?,
     val eventType: String,
     val instanceId: Int?,
+    val url: String? = null,
 )

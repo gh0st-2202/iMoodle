@@ -4,7 +4,7 @@
 
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.x-blueviolet?logo=kotlin)](https://kotlinlang.org)
 [![Android](https://img.shields.io/badge/Android-API%2028%2B-green?logo=android)](https://developer.android.com)
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-2.11-blue)](./app/build.gradle.kts)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-2.12-blue)](./app/build.gradle.kts)
 [![Estado](https://img.shields.io/badge/estado-funcional-brightgreen)]()
 
 ---
@@ -14,7 +14,7 @@
 iMoodle es una aplicación Android **personal y no oficial** que unifica en una sola app los dos servicios que más usa el alumnado andaluz:
 
 - **Moodle Centros**: cursos, tareas, foros, archivos y calendario.
-- **iPasen**: horario semanal, datos personales y calificaciones por convocatoria.
+- **iPasen**: horario semanal, datos personales, calificaciones por convocatoria y actividades evaluables.
 
 Una sola sesión de la Junta de Andalucía (IdEA / CAS) autentica contra ambos servicios. La app está pensada para **uso personal**, no se distribuye en Play Store y no está afiliada a la Junta de Andalucía.
 
@@ -32,41 +32,66 @@ Una sola sesión de la Junta de Andalucía (IdEA / CAS) autentica contra ambos s
 - 📂 Detalle de curso con secciones, módulos y archivos.
 - 📝 Detalle de tarea con fechas, estado de entrega, nota y adjuntos.
 - 💬 Foros con discusiones y mensajes en HTML (enlaces clicables).
-- ✍️ **Escribir en foros**: abre temas nuevos y responde en las discusiones. El botón de nuevo tema solo aparece si Moodle permite publicar en ese foro.
+- ✍️ **Escribir en foros**: abre temas nuevos y responde en las discusiones. El botón de nuevo tema solo aparece si Moodle permite publicar en ese foro. Los posts muestran sus adjuntos, cuáles están sin leer, la suscripción a la discusión y permiten editar o borrar los propios mensajes cuando Moodle lo autoriza.
 - 📊 **Notas del curso**: la nota total y la de cada actividad calificable, agrupadas por unidad en el mismo orden que el curso y con acceso directo al detalle de las tareas, desde el menú del detalle del curso. La fila muestra solo el nombre y la nota: se retiró el feedback para que la lista quede limpia.
 - 🧑‍🏫 **Corrección de tareas**: el detalle muestra el comentario del profesor y los archivos corregidos, que se abren como cualquier otro adjunto.
 - ✅ **Finalización de actividades**: cada módulo indica si está completado. Las actividades con finalización manual se marcan o desmarcan con un toque; las automáticas se registran al abrirlas.
 - 📖 **Glosarios**: consulta las entradas de un glosario y crea, edita o borra las tuyas. Si Moodle rechaza el cambio (por ejemplo, por permisos), se muestra su motivo.
 - 📝 **Wikis**: lee sus páginas y edita su contenido cuando Moodle lo permite, además de crear páginas nuevas. La acción de editar solo aparece si el servidor informa de que tienes permiso.
-- 📅 Agenda de los próximos 30 días con eventos del calendario.
+- 📅 Agenda de los próximos 30 días con eventos del calendario. Cada evento abre su pantalla nativa cuando la app la conoce (tarea, foro, cuestionario, página o libro) y, si no, el WebView autenticado de Moodle.
 - 📤 **Entrega de tareas**: texto en línea y archivos del teléfono, conservando o quitando los ya entregados, con confirmación antes de sustituir una entrega y opción de borrarla. Si Moodle rechaza la entrega (por ejemplo, plazo cerrado) se muestra el motivo.
 - 💭 **Comentarios de la entrega**: lee, escribe y borra tus comentarios en el hilo de la tarea.
 - 🧩 **Cuestionarios**: detalle con fechas, tiempo límite, mejor nota, retroalimentación y reglas de acceso; intentos nativos página a página con autoguardado y temporizador; revisión de los intentos entregados. Si el cuestionario usa un comportamiento o un tipo de pregunta que la app no puede reproducir, se avisa y se ofrece continuar en el WebView autenticado de Moodle.
-- 🔗 **Enlaces de Moodle, dentro de la app**: los enlaces de descripciones, páginas, libros, wikis, foros, glosarios y tareas se abren en un WebView integrado con la sesión ya iniciada. Los enlaces externos se abren en otro WebView y el botón de la toolbar permite abrirlos en el navegador del sistema previa confirmación. Los enlaces que el usuario pulsa dentro de Moodle o de un SCORM (`target="_blank"` incluido) se abren también en ese WebView genérico; al pulsar Atrás se vuelve al punto exacto del contenido. Las redirecciones automáticas a otros hosts siguen bloqueándose.
+- 🔗 **Enlaces de Moodle, dentro de la app**: los enlaces de descripciones, páginas, libros, wikis, foros, glosarios y tareas se abren en un WebView integrado con la sesión ya iniciada. El WebView oculta la cabecera del centro, el menú del sitio, las notificaciones, el correo, las pestañas de curso y el botón de información del pie para dejar el contenido limpio. Los enlaces externos se abren en otro WebView y el botón de la toolbar permite abrirlos en el navegador del sistema previa confirmación. Los enlaces que el usuario pulsa dentro de Moodle o de un SCORM (`target="_blank"` incluido) se abren también en ese WebView genérico; al pulsar Atrás se vuelve al punto exacto del contenido. Las redirecciones automáticas a otros hosts siguen bloqueándose.
 - 🎬 **SCORM**: se abre en el WebView autenticado de Moodle y entra directamente en el paquete. La cabecera y el interruptor del índice se ocultan para dejar más espacio al contenido, sin borrar elementos del DOM (los scripts del reproductor los necesitan).
+- ☰ **Menús de curso, tarea y módulos**: el detalle del curso reúne en un único menú ⋮ «Notas del curso», «Abrir en Moodle» y «Exportar curso»; el detalle de la tarea ofrece «Abrir en Moodle». Todas las pantallas de módulo (página, libro, wiki, foro, discusión, glosario, archivos, cuestionario y las actividades sin pantalla propia) añaden el mismo ⋮ con «Abrir en Moodle», para ver la versión completa en el WebView autenticado.
 - 📦 **Exportar curso**: desde el menú del detalle del curso descarga todos sus archivos y los empaqueta en un ZIP que conserva las carpetas de las unidades y de los módulos de tipo carpeta (`Actividades`, `Materiales`…). Si algún archivo falla, se omite avisando cuántos quedaron fuera. El ZIP se guarda donde elija el usuario con el selector de documentos del sistema, sin pedir permisos de almacenamiento.
 
 ### iPasen
-- 🗓️ **Horario semanal** con colores únicos por asignatura y filtro por día.
+- 🗓️ **Horario por días**: chips con los días que tienen clase (el día actual seleccionado por defecto) y, debajo, las franjas de ese día con color por asignatura, rango horario, asignatura y profesor. Sin pestañas internas ni scroll semanal infinito.
 - 👤 **Perfil del alumno** enriquecido con datos personales (centro, fecha de nacimiento, edad, sexo) y la **foto de iPasen** cuando está disponible, con *pull-to-refresh* que vuelve a consultar iPasen. La foto se guarda en la caché local del usuario y se borra al cerrar sesión; si iPasen no la devuelve, se usa el avatar de Moodle.
-- 📊 **Calificaciones**: pestaña "Calificaciones" en la barra inferior con las convocatorias de evaluación y las notas por asignatura (iPasen). Se cachean por usuario como el horario: solo se consulta iPasen la primera vez o al hacer *pull-to-refresh*.
+- 📚 **Mis datos académicos**: desde Perfil se accede a **Calificaciones** (convocatorias de evaluación y notas por asignatura), a **Actividades evaluables** (trabajos, exámenes y criterios, con su nota real) y a **Faltas** (faltas, retrasos y justificaciones pendientes de validar). Las tres pantallas se cachean por usuario: solo se consulta iPasen la primera vez o al hacer *pull-to-refresh*.
+- 📝 **Actividades evaluables**: lista agrupada por asignatura con las convocatorias como chips, fechas, profesorado y la nota de cada actividad. Al abrir una actividad se muestra su detalle completo: fechas y horario, tipo, categoría, descripción, adjuntos, criterios de evaluación y diario de clase. Las notas se pintan con las mismas reglas que iPasen (numéricas, cualitativas, actividades de comprobación y evaluadas por competencias), en el color principal de la app salvo las suspensas, que van en rojo.
+- ⚙️ **Opciones de la aplicación**: el tema y el bloqueo biométrico viven en su propia pantalla, dentro de Perfil, para dejar sitio a futuras preferencias.
 
 ### General
-- 👆 **Navegación por gestos**: desliza el dedo entre las pestañas de Cursos, Agenda, Horario, Calificaciones y Perfil (en orientación vertical; desactivada en horizontal).
+- 👆 **Navegación por gestos**: desliza el dedo entre las cuatro pestañas de Cursos, Agenda, Horario y Perfil (en orientación vertical; desactivada en horizontal).
 - ⬅️ **Botón "atrás" del sistema** integrado con la navegación por gestos: nunca deja la pantalla en blanco al volver desde un detalle.
 - 🔄 **Actualizador interno**: la app te avisa de nuevas versiones, descarga el APK directamente desde GitHub y lo instala sin salir de la app (usa `FileProvider` + el instalador nativo de Android). Solo descarga de las *releases* del repositorio oficial y, si la descarga falla, te avisa sin cerrarse.
 - 📝 **Changelog en Markdown**: el diálogo de actualización renderiza el changelog del Release formateado (vía `Markwon`), igual que en GitHub.
 - 🔔 **Notificaciones locales** de tareas próximas a entregar (Regla de medianoche + Regla de oro, con soporte de DST). El permiso de alarmas exactas se pide una sola vez y, al concederlo, los recordatorios se reprograman sin reiniciar la app; también se recalculan si cambias de hora o de zona horaria.
 - 🌐 **Archivos por tipo**: HTML, texto e imágenes se abren en el WebView autenticado de Moodle (`forcedownload=0`). PDF, ZIP, DOCX y demás binarios se descargan en segundo plano a la caché y se abren con la app del sistema (visor de PDF, gestor de archivos, Office…). No hay botón de descarga por archivo.
 - 🔄 **Refresco silencioso de tokens**: la sesión se renueva sin pedir la contraseña. Un corte de red o una caída del servidor de la Junta **no** cierran la sesión.
-- 💾 **Offline-first**: cursos, tareas y calendario se cachean en local.
-- ⚡ **Caché por usuario** de horario, perfil y calificaciones: solo se llama a Pasen la primera vez o al hacer *pull-to-refresh*.
-- 🌓 **Tema claro/oscuro** (Material Components DayNight) con **10 paletas de color** seleccionables en Perfil: Verde, Azul, Morado, Naranja, Rojo, Teal, Rosa, Índigo, Ámbar y Cian. El cambio es instantáneo, sin parpadeo y conserva la pestaña activa.
+- 💾 **Offline-first**: cursos, tareas y calendario se cachean en local, y también el contenido de las secciones, las páginas, los libros, las notas, los foros y los archivos ya visitados. Sin conexión la app muestra la última copia disponible en lugar de una pantalla vacía.
+- 🔄 **Sincronización en segundo plano**: cada hora la app revisa notas, tareas nuevas, respuestas de foro y mensajes privados, y avisa con una notificación solo cuando hay novedades reales. La primera pasada solo toma una foto del estado para no llenar el móvil de avisos de cosas que ya existían.
+- ⚡ **Caché por usuario** de horario, perfil, calificaciones, faltas y actividades evaluables: solo se llama a Pasen la primera vez o al hacer *pull-to-refresh*.
+- 🗓️ **Faltas de iPasen**: dentro de Perfil › Mis datos académicos, con resumen y desglose por estado, filtros (todas, sin justificar, pendientes y justificadas), lista agrupada por fecha y asignatura y *pull-to-refresh*. Las justificaciones pendientes de validar se muestran en azul, las justificadas en verde y los retrasos en ámbar; el total de faltas va en blanco. La caché dura 30 minutos.
+- 🌓 **Tema claro/oscuro** (Material Components DayNight) con **10 colores principales** seleccionables en Perfil › Opciones de la aplicación: Verde, Azul, Morado, Naranja, Rojo, Teal, Rosa, Índigo, Ámbar y Cian. El cambio es instantáneo, sin parpadeo y conserva la pestaña activa.
+- 🎨 **Colores de los iconos del curso**: cada familia de actividad (tareas, foros, glosario, wiki, carpeta, enlaces, archivos, cuestionarios y SCORM) tiene su propio color, y se puede personalizar en Perfil › Opciones de la aplicación con un selector de 16 colores con su nombre (los 9 colores de familia y 7 tonos extra), igual que el de «Color principal». La elección se guarda por recurso de color, así que cada icono adapta su tono al modo claro u oscuro; el círculo sigue la estética tonal Material (fondo al 12 % y borde al 30 % del color del icono).
 - 🖼️ **Icono del launcher por tema**: el color del icono en el escritorio sigue la paleta elegida. En Ajustes › Información de la app se muestra siempre un icono neutro en blanco y negro, porque Android no permite cambiar la identidad global del paquete en tiempo de ejecución.
 - 🔔 **Avisos con Snackbar**: los mensajes ya no son `Toast` del sistema, sino tarjetas con el logo y el color de acento de la paleta activa. Se muestran dentro de la pantalla y respetan el tema.
-- 🔐 **Bloqueo con huella digital**: protege toda la app al abrir o volver de segundo plano (con un margen de 5 segundos para acciones rápidas). Se activa/desactiva desde Perfil con confirmación biométrica y se desactiva automáticamente al cerrar sesión. La pantalla de bloqueo reutiliza el fondo de login, las tarjetas de 16dp y el botón de la app, y respeta las 10 paletas.
+- 🔐 **Bloqueo con huella digital**: protege toda la app al abrir o volver de segundo plano (con un margen de 5 segundos para acciones rápidas). Se activa/desactiva desde Perfil › Opciones de la aplicación con confirmación biométrica y se desactiva automáticamente al cerrar sesión. La pantalla de bloqueo reutiliza el fondo de login, las tarjetas de 16dp y el botón de la app, y respeta las 10 paletas.
 
 ---
+
+## 🆕 Novedades de la 2.12
+
+La versión **2.12** completa el uso sin conexión, añade la sincronización periódica con avisos y amplía la Agenda y los foros. Es la versión `2.12` (`versionCode 212`).
+
+- 💾 **Offline de verdad**: además de cursos, tareas y calendario, se guardan en el teléfono los contenidos de las secciones, las páginas, los libros, las notas, las discusiones y los posts de los foros y los archivos ya descargados. Al abrir una pantalla sin red se usa esa copia y, cuando vuelve la conexión, se refresca sola.
+- 🔄 **Sincronización en segundo plano**: un trabajador periódico de WorkManager (cada hora, con 15 minutos de flexibilidad, red y batería suficiente) compara las notas, las tareas, el número de respuestas de cada discusión y las conversaciones privadas sin leer con la última pasada. Solo notifica cuando hay contenido nuevo; la primera pasada únicamente guarda la foto inicial.
+- 🔔 **Avisos de novedades**: el canal propio «Novedades de Moodle» publica avisos de «Nuevas notas», «Nueva tarea», «Nuevas respuestas en foros» y «Mensajes sin leer», con un límite de una notificación por tipo y pasada para no saturar.
+- 🧭 **Agenda completa**: los eventos de la Agenda ya no se limitan a las tareas. Los foros, cuestionarios, páginas y libros abren su pantalla nativa; los eventos que la app no sabe representar se abren en el WebView autenticado usando la URL que devuelve Moodle.
+- 💬 **Foros más completos**: los posts muestran sus adjuntos y se pueden abrir; se distingue lo leído de lo no leído, se puede seguir o dejar de seguir una discusión con `mod_forum_set_subscription_state`, y editar o borrar los mensajes propios con las funciones oficiales de Moodle. La jerarquía de respuestas se muestra plana por decisión de diseño, documentada en el código.
+- 🧪 **Cobertura de componentes críticos**: se añaden tests de cifrado y almacenes seguros, cachés locales, descarga y apertura de archivos, actualizador e instalador del APK, notificaciones y receptores, sincronización de cookies y de sesión web, preferencias de tema e icono, patrones de portada y los ViewModels de cuestionarios. La suite pasa de 468 a **749 tests**.
+- 🗓️ **Faltas de iPasen en Mis datos académicos**: las faltas dejan de ser una pestaña del Horario y se abren desde Perfil › Mis datos académicos, junto a las calificaciones. La pantalla conserva el resumen con desglose por estado, los filtros por justificación y la lista agrupada; se añade el estado «Pendiente de validación» (azul) junto a los retrasos en ámbar. Se elimina el badge de no justificadas.
+- 📝 **Actividades evaluables de iPasen**: nuevo acceso en Perfil › Mis datos académicos con las actividades de cada convocatoria agrupadas por asignatura. Cada tarjeta muestra fechas, profesorado y la nota real; el detalle incluye criterios de evaluación, diario de clase, adjuntos y la información de la actividad. La app interpreta las mismas reglas de calificación que la app oficial y cachea la respuesta por usuario durante 30 minutos. La implementación de la API de Pasen se alinea con el APK decompilado: interceptor de token real, renovación mediante `token-renew`, errores clasificados por `errors[0].status`, `User-Agent` del dispositivo, OAuth con los campos del APK y soporte del segundo factor en el cliente, además del nuevo endpoint `get-actividades-evaluables-criterios`.
+- 🧭 **Navegación simplificada**: la barra inferior pasa a **Cursos · Agenda · Horario · Perfil**. Las pestañas se cambian **solo pulsando su icono**: se desactiva el deslizamiento entre secciones para no robar los gestos del contenido. El Horario conserva el filtro por días con chips (el día actual seleccionado por defecto) y ahora permite **deslizar horizontalmente sobre la lista** para pasar al día anterior o siguiente, con una transición direccional de página, sin agenda semanal única. El mismo gesto y la misma transición se comparten, mediante `PageTransition.kt`, con Calificaciones (convocatorias) y Faltas (filtros), que antes cambiaban de golpe. Perfil concentra la identidad y dos accesos: Mis datos académicos y Opciones de la aplicación.
+- ☰ **Menús de curso y tarea**: el detalle del curso reúne «Notas del curso», «Abrir en Moodle» y «Exportar curso» en un único menú ⋮; el detalle de la tarea añade «Abrir en Moodle». Ambos abren la pantalla autenticada de Moodle dentro de la app. El mismo menú ⋮ con «Abrir en Moodle» aparece ahora en todas las pantallas de módulo, incluidas las actividades que solo tienen la vista informativa.
+- 📤 **Entrega de tareas sin falsos errores**: cuando la tarea no exige pulsar «Entregar» (`submissiondrafts` desactivado), Moodle ya la marca como enviada al guardarla. La app deja de llamar después a `submit_for_grading`, que devolvía un aviso de «submissions closed» y se mostraba como error, y recarga la tarea en cuanto termina para que el estado se actualice sin salir de la pantalla.
+- 🎨 **Iconos del curso con color propio**: cada familia de actividad (tareas, foros, glosario, wiki, carpeta, enlaces, archivos, cuestionarios y SCORM) deja de usar el color principal y estrena un color distinto, con variante clara y oscura. En Perfil › Opciones de la aplicación se pueden personalizar uno a uno con un selector de 16 colores con su nombre (los 9 de familia y 7 tonos extra: Coral, Dorado, Esmeralda, Cerceta, Cian, Índigo y Lavanda) y variante propia para claro y oscuro; el círculo usa el mismo matiz al 12 % de fondo y el 30 % de borde. La opción de tema pasa a llamarse «Color principal».
+
+> La 2.12 compila, pasa los **749 tests unitarios**, genera el APK y deja Lint en **0 errores / 86 avisos**. La notificación de notas está verificada en dispositivo real; la de tarea nueva y la periodicidad exacta de WorkManager quedan pendientes de una pasada manual con una cuenta real. La estructura real de `data[]` de `get-faltas` ya se capturó (secciones mensuales con `items[]`) y la pantalla de faltas se verificó en dispositivo real con datos reales (resumen con desglose, filtros sin recuento, fechas humanizadas, «Día completo» y soporte de retrasos en ámbar); el parser conserva tolerancia con los formatos anteriores. El estado «Pendiente de validación» se añadió con la regla de la app oficial (`codejustification` informado y `type != J`) y se verificó en dispositivo real: la falta del 20/11 aparece como «Pendiente» en azul, suma «1 pendiente» en el resumen y el chip «Pendientes» la aísla. Las actividades evaluables están cubiertas por tests de parser, cliente, caché, repositorio, caso de uso, ViewModel y reglas de nota; falta confirmarlas en dispositivo con una cuenta real.
 
 ## 🆕 Novedades de la 2.11
 
@@ -101,7 +126,7 @@ La versión **2.10** termina de integrar Moodle en la app: los enlaces y los paq
 
 La versión **2.8** transforma la apariencia de la app y renueva los avisos:
 
-- 🎨 **10 paletas de color**: Verde, Azul, Morado, Naranja, Rojo, Teal, Rosa, Índigo, Ámbar y Cian. Se eligen en Perfil › Tema. Los colores se aplican a toda la interfaz mediante atributos del tema (`?attr/`), así que funcionan igual en modo claro y en modo oscuro.
+- 🎨 **10 paletas de color**: Verde, Azul, Morado, Naranja, Rojo, Teal, Rosa, Índigo, Ámbar y Cian. Se eligen en Perfil › Opciones de la aplicación. Los colores se aplican a toda la interfaz mediante atributos del tema (`?attr/`), así que funcionan igual en modo claro y en modo oscuro.
 - ⚡ **Cambio sin parpadeo**: se recrea la Activity con transición vacía y se reserva el inset de la barra de estado de forma síncrona. La pestaña en la que estabas se conserva.
 - 🔓 **Fondo de login vectorial**: se eliminan los PNG del fondo. Ahora son dos vectores (esquinas superior e inferior) y un `layer-list`, sin distorsiones, con sombras y colores que siguen la paleta activa. Hay versión horizontal.
 - 🖼️ **Icono adaptativo por paleta**: 10 alias del launcher, uno activo a la vez, con los colores exactos facilitados para cada tema. El cambio se aplica al salir al escritorio para no cerrar la app delante del usuario. Ajustes › Información de la app muestra un icono monocromático fijo (`#121212` + logo blanco).
@@ -121,7 +146,7 @@ La versión **2.7** añade las cinco funciones que faltaban para seguir el curso
 - 🔒 **Módulos no accesibles**: se identifican con un candado gris para que se vean de un vistazo en el listado del curso.
 - 🚫 **SCORM**: sin soporte en la 2.7 (solo se mostraba su información). **En la 2.9 se abre dentro de la app**, con la sesión de Moodle ya autenticada.
 - ✍️ **Escribir en foros**: botón flotante para abrir un tema nuevo y para responder en una discusión. El texto se envía escapado y con los saltos de línea preservados.
-- 📊 **Calificaciones de iPasen**: pestaña nueva en la barra inferior con las convocatorias de evaluación como chips y las notas por asignatura. Incluye *pull-to-refresh* y un estado de error con botón para reintentar.
+- 📊 **Calificaciones de iPasen**: pantalla con las convocatorias de evaluación como chips y las notas por asignatura. Incluye *pull-to-refresh* y un estado de error con botón para reintentar. Desde la 2.12 se abre en Perfil › Mis datos académicos.
 
 ---
 
@@ -139,7 +164,7 @@ El proyecto sigue **Clean Architecture** con **MVVM** en la capa de UI.
 flowchart TD
     UI["<b>UI (Android)</b><br/>Fragments · Activities · ViewModels · Adapters · themes · Snackbar"]
     DOMAIN["<b>domain/</b><br/>model · repository (contratos) · usecase · rules"]
-    DATA["<b>data/</b><br/>Room · cachés (horario, perfil, notas) · sesión · favoritos · exportación · web · update"]
+    DATA["<b>data/</b><br/>Room · cachés (horario, perfil, notas, faltas, evaluables) · sesión · favoritos · exportación · web · update"]
     API["<b>api/</b><br/>CAS · Moodle · Pasen"]
 
     UI -->|"contratos de domain"| DOMAIN
@@ -227,7 +252,7 @@ La app maneja datos sensibles, así que conviene explicar cómo se tratan:
 
 - **Credenciales de la Junta**: se guardan **cifradas** en el dispositivo con **AES-256-GCM**, con una clave que vive dentro del **Android Keystore** y nunca sale de él (`KeystoreCipher`). Se borran al hacer logout o si la Junta las rechaza (un error 5xx de la Junta **no** cuenta como rechazo).
 - **Tokens de Moodle**: se guardan cifrados del mismo modo. Son revocables y de corta duración. Al subir archivos, el token viaja en el cuerpo de la petición, nunca en la URL; al cargar el avatar, solo se añade si la imagen está alojada en el propio servidor de Moodle, nunca en un CDN externo.
-- **Cachés de horario, perfil y calificaciones**: se indexan por `username` de la Junta, en `SharedPreferences`. No contienen credenciales, pero sí datos personales (centro, fecha de nacimiento, notas…), por eso **se borran al cerrar sesión**. La foto de iPasen se guarda aparte en la caché interna (`cacheDir/pasen_avatars/`) y también se elimina al cerrar sesión. La preferencia de tema y el icono pendiente se guardan en un fichero aparte (`app_settings`) y no contienen datos personales.
+- **Cachés de horario, perfil, calificaciones, faltas y actividades evaluables**: se indexan por `username` de la Junta, en `SharedPreferences`. No contienen credenciales, pero sí datos personales (centro, fecha de nacimiento, notas…), por eso **se borran al cerrar sesión**. La foto de iPasen se guarda aparte en la caché interna (`cacheDir/pasen_avatars/`) y también se elimina al cerrar sesión. La preferencia de tema y el icono pendiente se guardan en un fichero aparte (`app_settings`) y no contienen datos personales. Las cachés de faltas y actividades evaluables caducan además a los 30 minutos.
 - **Bloqueo biométrico**: la preferencia se guarda en `imoodle_biometric_prefs` (SharedPrefs) y se desactiva al hacer logout. La app puede arrancar ya bloqueada si la huella estaba activa. El diálogo de confirmación del perfil no dispara un bloqueo falso aunque se tarde más de 5 segundos en autenticar.
 - **Cursos favoritos**: se guardan **solo en el dispositivo** (`SharedPreferences`), sin enviar datos a ningún servidor externo.
 - **Datos de cursos, tareas y calendario**: se guardan en Room y se borran al hacer logout.
@@ -256,7 +281,7 @@ app/src/main/java/onion/gh0st/iMoodle/
 │   ├── favourites/   Almacenamiento local de cursos favoritos (SharedPreferences)
 │   ├── files/        Exportación a ZIP y caché para abrir archivos fuera (AndroidCourseArchiveWriter, AndroidCourseFileCache, AndroidExternalFileOpener)
 │   ├── local/        Room (DAOs, entidades, migraciones)
-│   ├── pasen/        Caché de calificaciones de iPasen por usuario
+│   ├── pasen/        Caché de calificaciones, faltas y actividades evaluables de iPasen por usuario
 │   ├── schedule/     Caché de horario por usuario
 │   ├── session/      Sesión, caché de usuario y perfil (incluida la foto de iPasen; el limpiador de logout está en local/)
 │   ├── update/       Releases de GitHub, descarga del APK e instalación con FileProvider
@@ -281,7 +306,9 @@ app/src/main/java/onion/gh0st/iMoodle/
     ├── main/         MainActivity con ViewPager2 y OnBackPressedCallback;
     │                 MainViewModel como puerta única a la sesión
     ├── pasengrades/  PasenGradesFragment, ViewModel y Adapter (notas de iPasen)
-    ├── profile/      ProfileFragment: selector de paleta y cambio de icono diferido
+    ├── pasenevaluables/ PasenEvaluablesFragment, ViewModel, Adapter y PasenEvaluableDetailFragment
+    ├── profile/      ProfileFragment: selector de paleta y cambio de icono diferido;
+    │                 AcademicDataFragment: accesos a Calificaciones, Actividades evaluables y Faltas
     ├── update/       UpdateDialogHelper y UpdateViewModel (el instalador vive en data/)
     ├── web/          WebLinks, WebToolbarHelper, WebActivity, MoodleWebViewActivity
     │                 (cookies, entrada y limpieza del reproductor SCORM) y MoodleWebViewModel

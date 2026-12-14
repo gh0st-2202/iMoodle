@@ -40,7 +40,6 @@ class ProfileViewModelTest {
             enrichUserProfile = EnrichUserProfile(profileRepo),
             updateCurrentUser = UpdateCurrentUser(sessionRepo),
             performLogout = Logout(sessionRepo, FakeBiometricLockRepository()),
-            biometricLockRepository = FakeBiometricLockRepository(),
         )
 
     @Test

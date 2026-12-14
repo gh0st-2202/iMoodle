@@ -56,6 +56,16 @@ import javax.inject.Singleton
 @Singleton
 class KeystoreCipher @Inject constructor() {
 
+    /**
+     * Constructor para tests: usa una clave ya generada y no toca el
+     * Keystore del sistema.
+     *
+     * @param key Clave AES que se usará para cifrar y descifrar.
+     */
+    internal constructor(key: SecretKey) : this() {
+        cachedKey = key
+    }
+
     @Volatile
     private var cachedKey: SecretKey? = null
 

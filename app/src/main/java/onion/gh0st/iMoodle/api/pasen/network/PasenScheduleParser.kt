@@ -47,13 +47,14 @@ import org.json.JSONObject
  *
  * ## Qué pasa si el JSON es inválido
  *
- * - Si `success` es `false`: se lanza `IllegalStateException` con el
- *   mensaje del servidor.
  * - Si falta el array `data`: se lanza `IllegalStateException`.
  * - Si algún slot individual tiene campos vacíos: se rellena con
  *   valores por defecto (cadena vacía, 0), pero el slot se incluye
  *   igualmente. Es preferible mostrar un slot con datos parciales
  *   que perderlo.
+ *
+ * Como el APK, no se comprueba `success`: los errores HTTP ya se
+ * convierten en excepciones antes de llegar al parser.
  */
 object PasenScheduleParser {
 
@@ -63,10 +64,8 @@ object PasenScheduleParser {
      * ## Qué hace paso a paso
      *
      * 1. Convierte el `String` en un `JSONObject`.
-     * 2. Comprueba el campo `success`. Si es `false`, lanza una
-     *    excepción con el mensaje del servidor.
-     * 3. Extrae el array `data`. Si no existe, lanza una excepción.
-     * 4. Recorre el array y convierte cada elemento en un
+     * 2. Extrae el array `data`. Si no existe, lanza una excepción.
+     * 3. Recorre el array y convierte cada elemento en un
      *    `ScheduleSlot`.
      *
      * ## Manejo de slots inválidos
@@ -83,10 +82,9 @@ object PasenScheduleParser {
      */
     fun parse(rawJsonBody: String): List<ScheduleSlot> {
         val responseJson = JSONObject(rawJsonBody)
-        if (!responseJson.optBoolean("success", false)) {
-            val errorMessage = responseJson.optString("message", "Error desconocido de iPasen")
-            throw IllegalStateException(errorMessage)
-        }
+        // El APK no comprueba `success`: en una respuesta 2xx parsea
+        // `data` directamente. Los errores HTTP ya los ha convertido
+        // PasenApiClient en excepciones antes de llegar aquí.
         val slotsArray = responseJson.optJSONArray("data")
             ?: throw IllegalStateException("iPasen no devolvió 'data'")
         return parseSlots(slotsArray)

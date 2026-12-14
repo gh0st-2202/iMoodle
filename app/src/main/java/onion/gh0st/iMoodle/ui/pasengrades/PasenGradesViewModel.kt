@@ -89,6 +89,40 @@ class PasenGradesViewModel @Inject constructor(
     }
 
     /**
+     * Selecciona la siguiente convocatoria, si la hay.
+     *
+     * Se usa al deslizar el dedo hacia la izquierda sobre la lista. En
+     * la última convocatoria no hace nada: no se da la vuelta.
+     */
+    fun showNextConvocatoria() = moveConvocatoria(offset = 1)
+
+    /**
+     * Selecciona la convocatoria anterior, si la hay.
+     *
+     * Se usa al deslizar el dedo hacia la derecha sobre la lista. En la
+     * primera convocatoria no hace nada: no se da la vuelta.
+     */
+    fun showPreviousConvocatoria() = moveConvocatoria(offset = -1)
+
+    /**
+     * Cambia la convocatoria seleccionada [offset] posiciones.
+     *
+     * Si no hay convocatoria seleccionada o el destino queda fuera de la
+     * lista, no hace nada. Así el gesto se detiene en los extremos.
+     *
+     * @param offset Posiciones a avanzar (positivo) o retroceder (negativo).
+     */
+    private fun moveConvocatoria(offset: Int) {
+        val state = _state.value
+        val currentIndex = state.convocatorias.indexOfFirst { convocatoria ->
+            convocatoria.course == state.selectedConvocatoria
+        }
+        val targetIndex = currentIndex + offset
+        if (currentIndex < 0 || targetIndex !in state.convocatorias.indices) return
+        setConvocatoria(state.convocatorias[targetIndex].course)
+    }
+
+    /**
      * Decide qué convocatoria debe quedar seleccionada tras una carga.
      *
      * Se conserva la que el usuario tenía elegida si sigue existiendo.

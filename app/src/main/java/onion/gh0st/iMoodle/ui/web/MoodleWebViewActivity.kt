@@ -513,11 +513,25 @@ class MoodleWebViewActivity : ThemedActivity() {
     /**
      * Oculta elementos globales del "chrome" de Moodle.
      *
-     * Se aplica en todas las páginas, no solo en el reproductor: por
-     * ejemplo `.usertour` es un bloque del pie de página que Moodle
-     * muestra casi siempre y que no aporta nada dentro de la app.
-     * Si en el futuro hay que esconder el footer completo o el botón
-     * de ayuda, basta con añadir sus selectores al JS.
+     * Se aplica en todas las páginas, no solo en el reproductor. Se
+     * ocultan, entre otros:
+     *
+     * - `.usertour`: bloque del pie de página que Moodle muestra casi
+     *   siempre y que no aporta nada dentro de la app.
+     * - `.drawer-toggler` / `.drawer-right-toggle`: botón del cajón
+     *   de bloques.
+     * - `nav.iscentro` y `nav.navbar.fixed-top`: cabecera del sitio
+     *   con el logo del centro, menús, notificaciones, correo y menú
+     *   de usuario.
+     * - `.secondary-navigation`: pestañas de curso, participantes y
+     *   calificaciones.
+     * - `.btn-footer-popover` / `[data-action="footer-popover"]`:
+     *   botón de información del pie.
+     *
+     * Se usa CSS y **no** se quitan del DOM: los scripts de Moodle
+     * buscan esos nodos. Si en el futuro hay que esconder el footer
+     * completo o el botón de ayuda, basta con añadir sus selectores al
+     * JS.
      *
      * @param webView WebView donde se cargó la página.
      */
@@ -572,7 +586,15 @@ class MoodleWebViewActivity : ThemedActivity() {
                 if (document.getElementById('imoodle-chrome-cleanup')) return;
                 var style = document.createElement('style');
                 style.id = 'imoodle-chrome-cleanup';
-                style.textContent = '.usertour { display: none !important; }';
+                style.textContent =
+                    '.usertour, ' +
+                    '.drawer-toggler, ' +
+                    '.drawer-right-toggle, ' +
+                    'nav.iscentro, ' +
+                    'nav.navbar.fixed-top, ' +
+                    '.secondary-navigation, ' +
+                    '.btn-footer-popover, ' +
+                    '[data-action="footer-popover"] { display: none !important; }';
                 (document.head || document.documentElement).appendChild(style);
             })();
         """

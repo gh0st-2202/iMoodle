@@ -262,4 +262,24 @@
     <color name="launcher_bg_indigo">#283593</color>
     <color name="launcher_bg_amber">#B26A00</color>
     <color name="launcher_bg_cyan">#007C91</color>
+
+
+    <color name="modulo_icon_courses">#7B1FA2</color>
+    <color name="modulo_icon_messages">#F4511E</color>
+    <color name="modulo_icon_glossary">#558B2F</color>
+    <color name="modulo_icon_wiki">#6D4C41</color>
+    <color name="modulo_icon_folder">#0277BD</color>
+    <color name="modulo_icon_web">#C2185B</color>
+    <color name="modulo_icon_file">#AFB42B</color>
+    <color name="modulo_icon_quiz">#455A64</color>
+    <color name="modulo_icon_scrom">#CDDC39</color>
+    <color name="palette_verde">#087021</color>
+
+    <color name="modulo_icon_coral">#C62828</color>
+    <color name="modulo_icon_gold">#B26A00</color>
+    <color name="modulo_icon_emerald">#2E7D32</color>
+    <color name="modulo_icon_cerceta">#00695C</color>
+    <color name="modulo_icon_cyan">#00838F</color>
+    <color name="modulo_icon_indigo">#283593</color>
+    <color name="modulo_icon_lavender">#4527A0</color>
 </resources>

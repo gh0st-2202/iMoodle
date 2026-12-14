@@ -39,7 +39,11 @@ import javax.inject.Singleton
  * 3. **Guardar la entrega** (`mod_assign_save_submission`) apuntando al
  *    área de borrador y, si lo hay, con el texto en línea.
  * 4. **Enviarla a calificar** (`mod_assign_submit_for_grading`), que es lo
- *    que avisa al profesor y cierra el borrador.
+ *    que avisa al profesor y cierra el borrador. Este paso solo hace falta
+ *    cuando la tarea tiene activado «Require students click submit button»
+ *    (`submissiondrafts`). Si está desactivado, `save_submission` ya la
+ *    marca como enviada y llamar a `submit_for_grading` devolvería un aviso
+ *    de «submissions closed» que parecería un error.
  *
  * ## Respuestas con avisos
  *
@@ -69,7 +73,8 @@ class MoodleAssignmentSubmissionRepository @Inject constructor(
 ) : AssignmentSubmissionRepository {
 
     /**
-     * Entrega una tarea: sube archivos, guarda la entrega y la envía a calificar.
+     * Entrega una tarea: sube archivos, guarda la entrega y, si la tarea
+     * exige pulsar «Entregar», la envía a calificar.
      *
      * @param submission Datos de la entrega (texto, archivos nuevos y existentes).
      * @return Éxito, o el fallo ocurrido (sin sesión, sin contenido, red,
@@ -116,7 +121,9 @@ class MoodleAssignmentSubmissionRepository @Inject constructor(
         }
 
         saveSubmission(submission.assignmentId, draftItemId, submission.onlineText)
-        submitForGrading(submission.assignmentId)
+        if (submission.requiresSubmitButton) {
+            submitForGrading(submission.assignmentId)
+        }
     }
 
     /**

@@ -8,11 +8,14 @@ import javax.inject.Inject
  *
  * ## Qué hace
  *
- * Agrupa las tres operaciones de escritura del foro:
+ * Agrupa las operaciones de escritura del foro:
  *
  * - Preguntar si el alumno puede abrir una discusión.
  * - Abrir una discusión nueva.
  * - Responder en una discusión existente.
+ * - Editar o borrar un mensaje propio.
+ * - Seguir o dejar de seguir una discusión.
+ * - Marcar una discusión como leída.
  *
  * ## Validación
  *
@@ -69,4 +72,49 @@ class ManageForumPosts @Inject constructor(
         require(message.isNotBlank()) { "El mensaje no puede estar vacío" }
         return repository.addReply(parentPostId, subject.trim(), message.trim())
     }
+
+    /**
+     * Edita un post existente.
+     *
+     * @param postId ID del post.
+     * @param subject Nuevo asunto.
+     * @param message Nuevo cuerpo.
+     * @return `true` si Moodle confirma la edición.
+     * @throws IllegalArgumentException si el asunto o el mensaje están vacíos.
+     */
+    suspend fun updatePost(postId: Int, subject: String, message: String): Boolean {
+        require(subject.isNotBlank()) { "El asunto no puede estar vacío" }
+        require(message.isNotBlank()) { "El mensaje no puede estar vacío" }
+        return repository.updatePost(postId, subject.trim(), message.trim())
+    }
+
+    /**
+     * Borra un post existente.
+     *
+     * @param postId ID del post.
+     * @return `true` si Moodle confirma el borrado.
+     */
+    suspend fun deletePost(postId: Int): Boolean = repository.deletePost(postId)
+
+    /**
+     * Cambia la suscripción a una discusión.
+     *
+     * @param forumId ID del foro.
+     * @param discussionId ID de la discusión.
+     * @param subscribed Estado deseado.
+     * @return `true` si Moodle confirma el cambio.
+     */
+    suspend fun setSubscription(
+        forumId: Int,
+        discussionId: Int,
+        subscribed: Boolean,
+    ): Boolean = repository.setSubscription(forumId, discussionId, subscribed)
+
+    /**
+     * Marca una discusión como leída.
+     *
+     * @param discussionId ID de la discusión.
+     */
+    suspend fun markDiscussionRead(discussionId: Int) =
+        repository.markDiscussionRead(discussionId)
 }

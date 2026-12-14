@@ -6,4 +6,9 @@
         android:id="@+id/action_wiki_edit"
         android:title="@string/wiki_edit_page"
         app:showAsAction="ifRoom" />
+
+    <item
+        android:id="@+id/action_module_moodle"
+        android:title="@string/action_open_in_moodle"
+        app:showAsAction="never" />
 </menu>

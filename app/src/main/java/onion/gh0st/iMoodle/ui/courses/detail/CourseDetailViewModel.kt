@@ -27,7 +27,9 @@ import onion.gh0st.iMoodle.domain.usecase.course.GetUrlExternalUrl
 import onion.gh0st.iMoodle.domain.usecase.course.ManageModuleCompletion
 import onion.gh0st.iMoodle.domain.usecase.file.DownloadCourseFile
 import onion.gh0st.iMoodle.domain.usecase.file.OpenCourseFileExternally
+import onion.gh0st.iMoodle.domain.usecase.web.GetWebSession
 import onion.gh0st.iMoodle.ui.common.FragmentArgs
+import onion.gh0st.iMoodle.ui.common.WebUrls
 import javax.inject.Inject
 
 /**
@@ -133,6 +135,7 @@ sealed interface CourseDetailUiEvent {
  *   archivos que el WebView no puede renderizar.
  * - `DownloadCourseFile`: para guardar un archivo en el
  *   almacenamiento del dispositivo.
+ * - `GetWebSession`: para construir la URL del curso en Moodle.
  *
  * No depende de repositorios ni de infraestructura. Eso facilita
  * los tests y mantiene el ViewModel limpio.
@@ -156,6 +159,7 @@ sealed interface CourseDetailUiEvent {
  *   fuera los archivos que el WebView no puede renderizar.
  * @param downloadCourseFile Caso de uso para guardar un archivo en el
  *   almacenamiento del dispositivo.
+ * @param getWebSession Caso de uso para obtener la base de Moodle.
  */
 @HiltViewModel
 class CourseDetailViewModel @Inject constructor(
@@ -166,6 +170,7 @@ class CourseDetailViewModel @Inject constructor(
     private val exportCourse: ExportCourse,
     private val openCourseFileExternally: OpenCourseFileExternally,
     private val downloadCourseFile: DownloadCourseFile,
+    private val getWebSession: GetWebSession,
 ) : ViewModel() {
 
     /**
@@ -684,6 +689,21 @@ class CourseDetailViewModel @Inject constructor(
     fun clearExportResult() {
         _state.value.exportedArchive?.file?.delete()
         _state.update { it.copy(exportedArchive = null) }
+    }
+
+    /**
+     * Construye la URL canónica del curso en Moodle.
+     *
+     * Se lee la sesión en cada llamada porque el host y la base pueden
+     * cambiar si se refresca el token. Devuelve `null` si no hay
+     * sesión, para que el Fragment muestre un error en lugar de abrir
+     * una URL a medias.
+     *
+     * @return URL absoluta del curso, o `null` sin sesión.
+     */
+    fun moodleCourseUrl(): String? {
+        val base = getWebSession()?.moodleBase ?: return null
+        return WebUrls.moodleCourseUrl(base, courseId)
     }
 
     private companion object {

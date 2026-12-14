@@ -17,6 +17,7 @@ import onion.gh0st.iMoodle.domain.usecase.course.ManageModuleCompletion
 import onion.gh0st.iMoodle.domain.usecase.file.DownloadCourseFile
 import onion.gh0st.iMoodle.domain.usecase.file.OpenCourseFileExternally
 import onion.gh0st.iMoodle.domain.usecase.session.ObserveSession
+import onion.gh0st.iMoodle.domain.usecase.web.GetWebSession
 import onion.gh0st.iMoodle.fakes.FakeCompletionRepository
 import onion.gh0st.iMoodle.fakes.FakeCourseArchiveWriter
 import onion.gh0st.iMoodle.fakes.FakeCourseFileCache
@@ -24,6 +25,7 @@ import onion.gh0st.iMoodle.fakes.FakeCourseRepository
 import onion.gh0st.iMoodle.fakes.FakeExternalFileOpener
 import onion.gh0st.iMoodle.fakes.FakeFileDownloader
 import onion.gh0st.iMoodle.fakes.FakeSessionRepository
+import onion.gh0st.iMoodle.fakes.FakeWebSessionRepository
 import onion.gh0st.iMoodle.fakes.TestSessions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -49,6 +51,7 @@ class CourseDetailViewModelTest {
     private val fileOpener = FakeExternalFileOpener()
     private val sessionRepo = FakeSessionRepository(TestSessions.active())
     private val fileDownloader = FakeFileDownloader()
+    private val webSessionRepo = FakeWebSessionRepository()
 
     private fun createViewModel(courseId: Int = 42): CourseDetailViewModel {
         val savedState = SavedStateHandle(mapOf("COURSE_ID" to courseId))
@@ -63,6 +66,7 @@ class CourseDetailViewModelTest {
                 observeSession = ObserveSession(sessionRepo),
                 fileDownloader = fileDownloader,
             ),
+            getWebSession = GetWebSession(webSessionRepo),
         )
     }
 
@@ -246,6 +250,23 @@ class CourseDetailViewModelTest {
 
         assertEquals(1, fileDownloader.downloadCalls)
         assertEquals(file, fileDownloader.lastFile)
+    }
+
+    @Test
+    fun `moodle course url uses the session base and the course id`() {
+        val vm = createViewModel(courseId = 42)
+
+        assertEquals(
+            "https://moodle.example.com/centros/cordoba/course/view.php?id=42",
+            vm.moodleCourseUrl(),
+        )
+    }
+
+    @Test
+    fun `moodle course url is null without a web session`() {
+        webSessionRepo.session = null
+
+        assertNull(createViewModel().moodleCourseUrl())
     }
 
     private fun CourseDetailViewModel.currentModule(id: Int): CourseModule =

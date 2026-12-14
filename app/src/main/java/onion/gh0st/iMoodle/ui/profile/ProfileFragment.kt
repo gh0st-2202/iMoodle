@@ -4,14 +4,8 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import androidx.core.view.isVisible
-import androidx.biometric.AuthenticationRequest
-import androidx.biometric.AuthenticationRequest.Biometric.Fallback
-import androidx.biometric.AuthenticationRequest.Companion.biometricRequest
-import androidx.biometric.AuthenticationResult
-import androidx.biometric.AuthenticationResultCallback
-import androidx.biometric.BiometricManager
-import androidx.biometric.registerForAuthenticationResult
 import androidx.fragment.app.Fragment
+import androidx.fragment.app.commit
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -22,14 +16,10 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import onion.gh0st.iMoodle.R
-import onion.gh0st.iMoodle.core.ThemePreferences
 import onion.gh0st.iMoodle.databinding.FragmentProfileBinding
 import onion.gh0st.iMoodle.domain.model.session.User
-import onion.gh0st.iMoodle.ui.common.ThemePalette
-import onion.gh0st.iMoodle.ui.common.ThemedActivity
-import onion.gh0st.iMoodle.ui.common.showCustomToast
+import onion.gh0st.iMoodle.ui.common.applyStatusBarTopInsetSynchronously
 import onion.gh0st.iMoodle.ui.common.applySystemBarsInsets
-import onion.gh0st.iMoodle.ui.main.MainActivity
 import onion.gh0st.iMoodle.ui.login.LoginActivity
 import java.io.File
 
@@ -43,10 +33,15 @@ import java.io.File
  *   de Moodle.
  * - **Datos personales**: centro, fecha de nacimiento, edad y sexo
  *   (vienen de Pasen, embebidos en el mismo `User`).
+ * - **Accesos**: «Mis datos académicos» (calificaciones y faltas) y
+ *   «Opciones de la aplicación» (tema, bloqueo biométrico y futuras
+ *   preferencias).
  *
  * ## Cómo obtiene los datos
  *
- * Delega en `ProfileViewModel`.
+ * Delega en `ProfileViewModel`. Los accesos abren un detalle sobre el
+ * contenedor de `MainActivity`, igual que el resto de pantallas de la
+ * app.
  *
  * ## Sobre los IDs de las vistas
  *
@@ -60,98 +55,16 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
     /** ViewModel de la pantalla. */
     private val viewModel: ProfileViewModel by viewModels()
 
-    private var _binding: FragmentProfileBinding? = null
-    private var pendingBiometricToggle: Boolean? = null
-
-    private val biometricToggleLauncher = registerForAuthenticationResult(
-        resultCallback = object : AuthenticationResultCallback {
-            override fun onAuthResult(result: AuthenticationResult) {
-                (activity as? ThemedActivity)?.appLockManager?.onInternalAuthFinished()
-                val targetState = pendingBiometricToggle ?: return
-                pendingBiometricToggle = null
-                when (result) {
-                    is AuthenticationResult.Success -> {
-                        viewModel.setBiometricLockEnabled(targetState)
-                    }
-                    is AuthenticationResult.Error,
-                    is AuthenticationResult.CustomFallbackSelected -> {
-                        syncBiometricUi(viewModel.isBiometricLockEnabled.value)
-                    }
-                }
-            }
-
-            override fun onAuthAttemptFailed() = Unit
-        }
-    )
-
-    /**
-     * Ciclo de vida de la vista.
-     *
-     * El inset superior se aplica de forma síncrona antes del helper
-     * habitual para que la toolbar no parpadee al recrear la Activity
-     * con un tema nuevo (§7.105).
-     *
-     * @param view Vista raíz.
-     * @param savedInstanceState Estado previo.
-     */
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        if (savedInstanceState?.containsKey(KEY_PENDING_TOGGLE) == true) {
-            pendingBiometricToggle = savedInstanceState.getBoolean(KEY_PENDING_TOGGLE)
-        }
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        pendingBiometricToggle?.let { outState.putBoolean(KEY_PENDING_TOGGLE, it) }
-    }
-
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val binding = FragmentProfileBinding.bind(view)
-        _binding = binding
-        applyToolbarTopInsetSynchronously(binding)
+        binding.appBarProfile.applyStatusBarTopInsetSynchronously()
         binding.appBarProfile.applySystemBarsInsets()
         binding.swipeRefreshProfile.setOnRefreshListener { viewModel.refresh() }
         observeUiState(binding)
         observeEvents()
         setupLogoutButton(binding)
-        setupThemeButton(binding)
-        setupBiometricSwitch(binding)
-    }
-
-    override fun onDestroyView() {
-        _binding = null
-        super.onDestroyView()
-    }
-
-    /**
-     * Reserva el alto de la barra de estado en la toolbar sin esperar a
-     * los `WindowInsets`.
-     *
-     * Al recrear la Activity para cambiar de tema, esperar a que Android
-     * despache los insets deja un fotograma con la toolbar pegada arriba:
-     * el clásico parpadeo. El recurso del sistema `status_bar_height`
-     * está disponible de inmediato, así que se lee y se aplica como
-     * padding superior antes de que se dibuje la vista. Si el recurso no
-     * existe, se deja el padding como estaba.
-     *
-     * @param binding Binding de la vista.
-     */
-    private fun applyToolbarTopInsetSynchronously(binding: FragmentProfileBinding) {
-        val statusBarHeight = try {
-            val resourceId = resources.getIdentifier("status_bar_height", "dimen", "android")
-            if (resourceId > 0) resources.getDimensionPixelSize(resourceId) else 0
-        } catch (e: Exception) {
-            0
-        }
-        if (statusBarHeight > 0) {
-            binding.appBarProfile.setPadding(
-                binding.appBarProfile.paddingLeft,
-                statusBarHeight,
-                binding.appBarProfile.paddingRight,
-                binding.appBarProfile.paddingBottom,
-            )
-        }
+        setupAcademicDataCard(binding)
+        setupAppOptionsCard(binding)
     }
 
     /**
@@ -349,134 +262,40 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
     }
 
     /**
-     * Configura el selector de paleta de color.
-     *
-     * Muestra un diálogo de selección única con las paletas disponibles.
-     * Al elegir una, se persiste y se recrea la Activity para aplicar
-     * el nuevo tema; el icono del launcher se deja pendiente y se aplica
-     * cuando la app pasa a segundo plano.
-     *
-     * ## Por qué el reinicio es manual
-     *
-     * Se usa `finish()` + `startActivity()` con transición vacía en vez
-     * de `recreate()`: así no hay parpadeo de la toolbar y se puede
-     * conservar la pestaña activa mediante
-     * [MainActivity.STATE_CURRENT_SECTION]. Cambiar el alias del launcher
-     * aquí cerraría la app al instante en algunos fabricantes, por eso
-     * ese paso se retrasa hasta el segundo plano (§7.106).
+     * Abre «Mis datos académicos» en el contenedor de detalle.
      *
      * @param binding Binding de la vista.
      */
-    private fun setupThemeButton(binding: FragmentProfileBinding) {
-        renderCurrentTheme(binding)
-        val openDialog = {
-            val palettes = ThemePalette.entries
-            val names = palettes.map { getString(it.displayNameRes) }.toTypedArray()
-            val currentId = ThemePreferences.getPaletteId(requireContext())
-            val currentIndex = palettes.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
-            MaterialAlertDialogBuilder(requireContext())
-                .setTitle(R.string.profile_theme_dialog_title)
-                .setSingleChoiceItems(names, currentIndex) { dialog, which ->
-                    val selected = palettes[which]
-                    ThemePreferences.setPaletteId(requireContext(), selected.id)
-                    ThemePreferences.setPendingPaletteId(requireContext(), selected.id)
-                    dialog.dismiss()
-                    val activity = requireActivity()
-                    val intent = activity.intent
-                    if (activity is MainActivity) {
-                        intent.putExtra(MainActivity.STATE_CURRENT_SECTION, activity.getCurrentSection())
-                    }
-                    activity.finish()
-                    activity.overridePendingTransition(0, 0)
-                    startActivity(intent)
-                    activity.overridePendingTransition(0, 0)
-                }
-                .setNegativeButton(R.string.action_cancel, null)
-                .show()
+    private fun setupAcademicDataCard(binding: FragmentProfileBinding) {
+        binding.cardAcademicData.setOnClickListener {
+            openDetail(AcademicDataFragment())
         }
-        binding.cardTheme.setOnClickListener { openDialog() }
-        binding.txtProfileTheme.setOnClickListener { openDialog() }
-    }
-
-    private fun setupBiometricSwitch(binding: FragmentProfileBinding) {
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.isBiometricLockEnabled.collect { enabled ->
-                    syncBiometricUi(enabled)
-                }
-            }
-        }
-
-        // Pulsar en cualquier punto de la tarjeta acciona el interruptor
-        binding.cardBiometric.setOnClickListener {
-            binding.switchBiometricLock.performClick()
-        }
-
-        binding.switchBiometricLock.setOnCheckedChangeListener { _, isChecked ->
-            if (isChecked == viewModel.isBiometricLockEnabled.value) return@setOnCheckedChangeListener
-
-            val canAuth = BiometricManager.from(requireContext()).canAuthenticate(
-                BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                    BiometricManager.Authenticators.DEVICE_CREDENTIAL,
-            )
-
-            if (canAuth != BiometricManager.BIOMETRIC_SUCCESS) {
-                syncBiometricUi(false)
-                showCustomToast(R.string.biometric_not_available)
-                return@setOnCheckedChangeListener
-            }
-
-            pendingBiometricToggle = isChecked
-            val subtitleRes = if (isChecked) {
-                R.string.biometric_confirm_enable_subtitle
-            } else {
-                R.string.biometric_confirm_disable_subtitle
-            }
-
-            val request = biometricRequest(
-                title = getString(R.string.biometric_prompt_title),
-                authFallbacks = arrayOf(Fallback.DeviceCredential),
-            ) {
-                setSubtitle(getString(subtitleRes))
-                setMinStrength(AuthenticationRequest.Biometric.Strength.Class3())
-            }
-            (activity as? ThemedActivity)?.appLockManager?.onInternalAuthStarted()
-            biometricToggleLauncher.launch(request)
-        }
-    }
-
-    private fun syncBiometricUi(enabled: Boolean) {
-        val binding = _binding ?: return
-        if (binding.switchBiometricLock.isChecked != enabled) {
-            binding.switchBiometricLock.isChecked = enabled
-        }
-        binding.txtBiometricStatus.setText(
-            if (enabled) R.string.profile_biometric_status_enabled
-            else R.string.profile_biometric_status_disabled
-        )
-        val statusColor = if (enabled) {
-            com.google.android.material.color.MaterialColors.getColor(
-                binding.txtBiometricStatus,
-                R.attr.appAccent,
-            )
-        } else {
-            androidx.core.content.ContextCompat.getColor(requireContext(), R.color.texto_secundario)
-        }
-        binding.txtBiometricStatus.setTextColor(statusColor)
     }
 
     /**
-     * Pinta el nombre de la paleta actualmente seleccionada.
+     * Abre «Opciones de la aplicación» en el contenedor de detalle.
      *
      * @param binding Binding de la vista.
      */
-    private fun renderCurrentTheme(binding: FragmentProfileBinding) {
-        val currentId = ThemePreferences.getPaletteId(requireContext())
-        val palette = ThemePalette.fromId(currentId)
-        binding.txtProfileTheme.text = getString(palette.displayNameRes)
+    private fun setupAppOptionsCard(binding: FragmentProfileBinding) {
+        binding.cardAppOptions.setOnClickListener {
+            openDetail(AppOptionsFragment())
+        }
     }
 
-    private companion object {
-        const val KEY_PENDING_TOGGLE = "pending_biometric_toggle"
+    /**
+     * Muestra un fragmento de detalle sobre la sección actual.
+     *
+     * Se usa el `FragmentManager` de la Activity para compartir el
+     * mismo `detail_container` y el mismo *back stack* que el resto de
+     * pantallas de detalle.
+     *
+     * @param fragment Fragmento que se va a mostrar.
+     */
+    private fun openDetail(fragment: Fragment) {
+        parentFragmentManager.commit {
+            replace(R.id.detail_container, fragment)
+            addToBackStack(null)
+        }
     }
 }

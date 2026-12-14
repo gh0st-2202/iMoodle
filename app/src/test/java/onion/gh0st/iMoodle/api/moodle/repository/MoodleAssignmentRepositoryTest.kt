@@ -150,6 +150,30 @@ class MoodleAssignmentRepositoryTest {
         assertTrue(exception is MoodleApiException)
     }
 
+    @Test
+    fun `assignment with submit button requires submit for grading`() = runTest {
+        val repo = repo(
+            assignments = assignmentsJson(submissionDrafts = 1),
+            submission = submissionJson(),
+        )
+
+        val detail = repo.getAssignmentDetail(courseId = 1, assignmentId = 500)
+
+        assertTrue(detail!!.requiresSubmitButton)
+    }
+
+    @Test
+    fun `assignment that submits on save does not require submit for grading`() = runTest {
+        val repo = repo(
+            assignments = assignmentsJson(submissionDrafts = 0),
+            submission = submissionJson(),
+        )
+
+        val detail = repo.getAssignmentDetail(courseId = 1, assignmentId = 500)
+
+        assertFalse(detail!!.requiresSubmitButton)
+    }
+
     // --- Helpers ---
 
     /**
@@ -195,11 +219,13 @@ class MoodleAssignmentRepositoryTest {
      * @param dueDate Fecha límite en segundos, o `0` si no hay.
      * @param allowFrom Apertura de entregas en segundos, o `0`.
      * @param cutoffDate Cierre duro en segundos, o `0`.
+     * @param submissionDrafts `1` si la tarea exige pulsar «Entregar», `0` si se envía al guardar.
      */
     private fun assignmentsJson(
         dueDate: Long = 0,
         allowFrom: Long = 0,
         cutoffDate: Long = 0,
+        submissionDrafts: Int = 1,
     ): String = """
         {
           "courses": [
@@ -212,6 +238,7 @@ class MoodleAssignmentRepositoryTest {
                   "duedate": $dueDate,
                   "allowsubmissionsfromdate": $allowFrom,
                   "cutoffdate": $cutoffDate,
+                  "submissiondrafts": $submissionDrafts,
                   "grade": 10.0
                 }
               ]

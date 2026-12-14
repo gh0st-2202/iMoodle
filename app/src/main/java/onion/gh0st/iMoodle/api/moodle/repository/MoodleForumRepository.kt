@@ -2,7 +2,12 @@ package onion.gh0st.iMoodle.api.moodle.repository
 
 import onion.gh0st.iMoodle.api.moodle.auth.SessionApiProvider
 import onion.gh0st.iMoodle.api.moodle.network.MoodleParams
+import onion.gh0st.iMoodle.api.moodle.network.appendMoodleToken
 import onion.gh0st.iMoodle.core.runCatchingCancellable
+import onion.gh0st.iMoodle.data.local.dao.NoOpOfflineCacheDao
+import onion.gh0st.iMoodle.data.local.dao.OfflineCacheDao
+import onion.gh0st.iMoodle.data.local.entity.OfflineCacheEntity
+import onion.gh0st.iMoodle.domain.model.forum.ForumAttachment
 import onion.gh0st.iMoodle.domain.model.forum.ForumDiscussion
 import onion.gh0st.iMoodle.domain.model.forum.ForumPost
 import onion.gh0st.iMoodle.domain.repository.forum.ForumRepository
@@ -29,15 +34,24 @@ import javax.inject.Singleton
  * La app muestra primero la lista de discusiones de un foro, y al
  * pulsar una, la lista de posts de esa discusión.
  *
- * ## Qué NO hace
+ * ## Caché offline
  *
- * - **No guarda nada en Room**. Los foros cambian mucho (posts
- *   nuevos, respuestas, ediciones) y cachearlos sería más un problema
- *   que una ayuda: el usuario vería contenido desactualizado. Se
- *   consultan siempre frescos.
- * - **No gestiona suscripciones ni notificaciones** de foros.
- * - **No permite editar ni borrar posts**: solo leer, abrir temas y
- *   responder.
+ * Las discusiones y los posts se guardan en `offline_cache` como
+ * respaldo. La red sigue siendo la fuente principal: si responde, se
+ * usa y se actualiza la caché. La copia persistida solo se lee cuando
+ * no hay red, para que el usuario pueda seguir consultando el foro y
+ * no vea contenido desactualizado mientras tenga conexión.
+ *
+ * ## Suscripciones, lectura y edición
+ *
+ * - [setSubscription] sigue o deja de seguir una discusión.
+ * - [markDiscussionRead] actualiza el seguimiento de lectura de
+ *   Moodle al abrir un hilo.
+ * - [updatePost] y [deletePost] permiten editar o borrar los mensajes
+ *   para los que Moodle da permiso (`canEdit` / `canDelete`).
+ *
+ * Los adjuntos de los mensajes se leen y se muestran; la subida de
+ * adjuntos nuevos se sigue haciendo desde Moodle en el WebView.
  *
  * ## Escritura
  *
@@ -48,10 +62,12 @@ import javax.inject.Singleton
  * no puede inyectar etiquetas sin querer al escribir desde el móvil.
  *
  * @param sessionApi Fuente del cliente REST autenticado.
+ * @param offlineCacheDao Caché persistente de discusiones y posts.
  */
 @Singleton
 class MoodleForumRepository @Inject constructor(
     private val sessionApi: SessionApiProvider,
+    private val offlineCacheDao: OfflineCacheDao = NoOpOfflineCacheDao,
 ) : ForumRepository {
 
     /**
@@ -72,12 +88,32 @@ class MoodleForumRepository @Inject constructor(
      * @return Lista de discusiones con datos básicos.
      */
     override suspend fun getDiscussions(forumId: Int): List<ForumDiscussion> {
-        val requestParams = MoodleParams().apply { put("forumid", forumId) }
-        val forumResponseJson = JSONObject(callRest("mod_forum_get_forum_discussions", requestParams))
-        val discussionsArray = forumResponseJson.optJSONArray("discussions") ?: return emptyList()
-        return (0 until discussionsArray.length()).map { discussionIndex ->
-            parseDiscussion(discussionsArray.getJSONObject(discussionIndex))
+        val cacheKey = discussionsCacheKey(forumId)
+        val fetchedJson = runCatchingCancellable {
+            val requestParams = MoodleParams().apply { put("forumid", forumId) }
+            JSONObject(callRest("mod_forum_get_forum_discussions", requestParams))
+        }.getOrNull()
+
+        val fetchedDiscussions = fetchedJson?.optJSONArray("discussions")
+        if (fetchedDiscussions != null) {
+            val discussions = parseDiscussions(fetchedDiscussions)
+            offlineCacheDao.put(
+                OfflineCacheEntity(
+                    cacheKey = cacheKey,
+                    payload = fetchedJson.toString(),
+                    updatedAt = System.currentTimeMillis(),
+                ),
+            )
+            return discussions
         }
+
+        val cachedPayload = offlineCacheDao.get(cacheKey)
+        if (cachedPayload != null) {
+            return runCatchingCancellable {
+                parseDiscussions(JSONObject(cachedPayload).optJSONArray("discussions"))
+            }.getOrDefault(emptyList())
+        }
+        return emptyList()
     }
 
     /**
@@ -104,9 +140,23 @@ class MoodleForumRepository @Inject constructor(
      *   error.
      */
     override suspend fun getPosts(discussionId: Int): List<ForumPost> {
-        val postsResponseJson = fetchPostsJson(discussionId)
+        val cacheKey = postsCacheKey(discussionId)
+        val fetched = runCatchingCancellable { fetchPostsJson(discussionId) }
+        val postsResponseJson = fetched.getOrElse { failure ->
+            val cachedPayload = offlineCacheDao.get(cacheKey) ?: throw failure
+            JSONObject(cachedPayload)
+        }
         ensureNoMoodleError(postsResponseJson)
         val postsArray = postsResponseJson.optJSONArray("posts") ?: return emptyList()
+        if (fetched.isSuccess) {
+            offlineCacheDao.put(
+                OfflineCacheEntity(
+                    cacheKey = cacheKey,
+                    payload = postsResponseJson.toString(),
+                    updatedAt = System.currentTimeMillis(),
+                ),
+            )
+        }
         return parsePosts(postsArray)
     }
 
@@ -177,6 +227,79 @@ class MoodleForumRepository @Inject constructor(
         return responseJson.optInt("postid", 0)
     }
 
+    /**
+     * Edita un post con `mod_forum_update_discussion_post`.
+     *
+     * @param postId ID del post.
+     * @param subject Nuevo asunto.
+     * @param message Nuevo cuerpo en HTML seguro.
+     * @return `true` si Moodle confirma la edición.
+     */
+    override suspend fun updatePost(postId: Int, subject: String, message: String): Boolean {
+        val requestParams = MoodleParams().apply {
+            put("postid", postId)
+            put("subject", subject)
+            put("message", message)
+        }
+        val responseJson = JSONObject(
+            callRestWithFormBody("mod_forum_update_discussion_post", requestParams),
+        )
+        return responseJson.optBoolean("status", false)
+    }
+
+    /**
+     * Borra un post con `mod_forum_delete_post`.
+     *
+     * @param postId ID del post.
+     * @return `true` si Moodle confirma el borrado.
+     */
+    override suspend fun deletePost(postId: Int): Boolean {
+        val requestParams = MoodleParams().apply { put("postid", postId) }
+        val responseJson = JSONObject(
+            callRestWithFormBody("mod_forum_delete_post", requestParams),
+        )
+        return responseJson.optBoolean("status", false)
+    }
+
+    /**
+     * Cambia la suscripción a una discusión.
+     *
+     * @param forumId ID del foro.
+     * @param discussionId ID de la discusión.
+     * @param subscribed Estado deseado.
+     * @return `true` si la llamada termina sin error.
+     */
+    override suspend fun setSubscription(
+        forumId: Int,
+        discussionId: Int,
+        subscribed: Boolean,
+    ): Boolean = runCatchingCancellable {
+        val requestParams = MoodleParams().apply {
+            put("forumid", forumId)
+            put("discussionid", discussionId)
+            put("targetstate", subscribed)
+        }
+        callRestWithFormBody("mod_forum_set_subscription_state", requestParams)
+        true
+    }.getOrDefault(false)
+
+    /**
+     * Marca una discusión como leída.
+     *
+     * ## Manejo de errores
+     *
+     * Un fallo aquí no debe impedir leer el foro: se ignora y se deja
+     * que el contador de no leídos se actualice en la próxima carga.
+     *
+     * @param discussionId ID de la discusión.
+     */
+    override suspend fun markDiscussionRead(discussionId: Int) {
+        runCatchingCancellable {
+            val requestParams = MoodleParams().apply { put("discussionid", discussionId) }
+            callRestWithFormBody("mod_forum_view_forum_discussion", requestParams)
+        }
+    }
+
     // --- Obtención de datos de red ---
 
     /**
@@ -220,7 +343,23 @@ class MoodleForumRepository @Inject constructor(
         author = discussionJson.optString("userfullname"),
         created = discussionJson.optLong("created"),
         numReplies = discussionJson.optInt("numreplies"),
+        unreadCount = discussionJson.optInt("numunread", 0),
+        isSubscribed = discussionJson.optBoolean("subscription", false) ||
+            discussionJson.optBoolean("issubscribed", false),
     )
+
+    /**
+     * Interpreta el array de discusiones.
+     *
+     * @param discussionsArray Array `discussions`, o `null`.
+     * @return Lista de discusiones (vacía si no hay array).
+     */
+    private fun parseDiscussions(discussionsArray: JSONArray?): List<ForumDiscussion> {
+        if (discussionsArray == null) return emptyList()
+        return (0 until discussionsArray.length()).map { discussionIndex ->
+            parseDiscussion(discussionsArray.getJSONObject(discussionIndex))
+        }
+    }
 
     /**
      * Convierte un array de posts en una lista de dominio.
@@ -239,14 +378,76 @@ class MoodleForumRepository @Inject constructor(
      * @param postJson `JSONObject` de un post.
      * @return Post de dominio.
      */
-    private fun parsePost(postJson: JSONObject) = ForumPost(
-        id = postJson.optInt("id"),
-        subject = postJson.optString("subject"),
-        message = postJson.optString("message"),
-        author = resolveAuthor(postJson),
-        created = resolveCreatedAt(postJson),
-        isReply = postJson.optInt("parentid", 0) > 0,
-    )
+    private fun parsePost(postJson: JSONObject): ForumPost {
+        val capabilitiesJson = postJson.optJSONObject("capabilities")
+        val modifiedAt = postJson.optLong("timemodified", 0L).takeIf { it > 0 }
+        return ForumPost(
+            id = postJson.optInt("id"),
+            subject = postJson.optString("subject"),
+            message = postJson.optString("message"),
+            author = resolveAuthor(postJson),
+            created = resolveCreatedAt(postJson),
+            isReply = postJson.optInt("parentid", 0) > 0,
+            authorId = postJson.optJSONObject("author")?.optInt("id", 0)?.takeIf { it > 0 },
+            attachments = parseAttachments(postJson.optJSONArray("attachments")),
+            isUnread = postJson.optBoolean("unread", false) ||
+                (postJson.has("postread") && !postJson.optBoolean("postread", true)),
+            isDeleted = postJson.optBoolean("isdeleted", false),
+            canEdit = capabilitiesJson?.optBoolean("edit", false) ?: false,
+            canDelete = capabilitiesJson?.optBoolean("delete", false) ?: false,
+            modified = modifiedAt,
+        )
+    }
+
+    /**
+     * Interpreta los adjuntos de un post.
+     *
+     * @param attachmentsArray Array `attachments`, o `null`.
+     * @return Lista de adjuntos con la URL autenticada.
+     */
+    private fun parseAttachments(attachmentsArray: JSONArray?): List<ForumAttachment> {
+        if (attachmentsArray == null) return emptyList()
+        val auth = currentAuth()
+        return (0 until attachmentsArray.length()).mapNotNull { attachmentIndex ->
+            val attachmentJson = attachmentsArray.optJSONObject(attachmentIndex) ?: return@mapNotNull null
+            val rawUrl = attachmentJson.optString("fileurl", "")
+            if (rawUrl.isEmpty()) return@mapNotNull null
+            val fileUrl = auth?.let { (token, host) -> rawUrl.appendMoodleToken(token, host) }
+                ?: rawUrl
+            ForumAttachment(
+                fileName = attachmentJson.optString("filename"),
+                fileUrl = fileUrl,
+                mimeType = attachmentJson.optString("mimetype", "").takeIf { it.isNotEmpty() },
+                fileSize = attachmentJson.optLong("filesize", 0).takeIf { it > 0 },
+            )
+        }
+    }
+
+    /**
+     * Devuelve el token y el host de la sesión activa.
+     *
+     * @return Par `(token, host)`, o `null` si no hay sesión.
+     */
+    private fun currentAuth(): Pair<String, String>? {
+        val api = runCatching { sessionApi.requireApi() }.getOrNull() ?: return null
+        return api.token.value to api.config.moodleHost
+    }
+
+    /**
+     * Clave de caché de las discusiones de un foro.
+     *
+     * @param forumId ID del foro.
+     * @return Clave única en `offline_cache`.
+     */
+    private fun discussionsCacheKey(forumId: Int): String = "forum_discussions:$forumId"
+
+    /**
+     * Clave de caché de los posts de una discusión.
+     *
+     * @param discussionId ID de la discusión.
+     * @return Clave única en `offline_cache`.
+     */
+    private fun postsCacheKey(discussionId: Int): String = "forum_posts:$discussionId"
 
     /**
      * Resuelve el nombre del autor de un post.

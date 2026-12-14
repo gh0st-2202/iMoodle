@@ -19,6 +19,7 @@ import onion.gh0st.iMoodle.ui.common.applySystemBarsInsets
 import onion.gh0st.iMoodle.ui.common.showToast
 import onion.gh0st.iMoodle.ui.forum.ForumPostDialog
 import onion.gh0st.iMoodle.ui.forum.discussion.DiscussionFragment
+import onion.gh0st.iMoodle.ui.web.setupModuleMoodleMenu
 
 /**
  * Pantalla de listado de discusiones de un foro.
@@ -32,6 +33,8 @@ class ForumFragment : Fragment(R.layout.fragment_forum) {
 
     private var forumName: String = ""
 
+    private var moduleUrl: String? = null
+
     private val viewModel: ForumViewModel by viewModels()
 
     companion object {
@@ -42,11 +45,16 @@ class ForumFragment : Fragment(R.layout.fragment_forum) {
          * @param forumName Nombre del foro, que se muestra como título.
          * @return El fragmento con sus argumentos ya configurados.
          */
-        fun newInstance(forumId: Int, forumName: String): ForumFragment =
+        fun newInstance(
+            forumId: Int,
+            forumName: String,
+            moduleUrl: String? = null,
+        ): ForumFragment =
             ForumFragment().apply {
                 arguments = Bundle().apply {
                     putInt(FragmentArgs.FORUM_ID, forumId)
                     putString(FragmentArgs.FORUM_NAME, forumName)
+                    putString(FragmentArgs.MODULE_URL, moduleUrl)
                 }
             }
     }
@@ -54,6 +62,7 @@ class ForumFragment : Fragment(R.layout.fragment_forum) {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         forumName = arguments?.getString(FragmentArgs.FORUM_NAME) ?: ""
+        moduleUrl = arguments?.getString(FragmentArgs.MODULE_URL)
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -77,6 +86,7 @@ class ForumFragment : Fragment(R.layout.fragment_forum) {
         binding.toolbarForum.setNavigationOnClickListener {
             parentFragmentManager.popBackStack()
         }
+        binding.toolbarForum.setupModuleMoodleMenu(moduleUrl, forumName)
     }
 
     /**
@@ -86,7 +96,12 @@ class ForumFragment : Fragment(R.layout.fragment_forum) {
      * @return El adaptador de la lista.
      */
     private fun buildAdapter() = ForumAdapter { discussion ->
-        openDiscussion(discussion.id, discussion.name)
+        openDiscussion(
+            forumId = arguments?.getInt(FragmentArgs.FORUM_ID) ?: 0,
+            discussionId = discussion.id,
+            discussionName = discussion.name,
+            isSubscribed = discussion.isSubscribed,
+        )
     }
 
     /**
@@ -167,12 +182,28 @@ class ForumFragment : Fragment(R.layout.fragment_forum) {
 
     /**
      * Navega al detalle de la discusión usando el contenedor superpuesto.
+     *
+     * @param forumId ID del foro.
+     * @param discussionId ID de la discusión.
+     * @param discussionName Título visible.
+     * @param isSubscribed Estado de suscripción actual.
      */
-    private fun openDiscussion(discussionId: Int, discussionName: String) {
+    private fun openDiscussion(
+        forumId: Int,
+        discussionId: Int,
+        discussionName: String,
+        isSubscribed: Boolean,
+    ) {
         parentFragmentManager.commit {
             replace(
                 R.id.detail_container,
-                DiscussionFragment.newInstance(discussionId, discussionName),
+                DiscussionFragment.newInstance(
+                    discussionId = discussionId,
+                    discussionName = discussionName,
+                    forumId = forumId,
+                    isSubscribed = isSubscribed,
+                    moduleUrl = moduleUrl,
+                ),
             )
             addToBackStack(null)
         }

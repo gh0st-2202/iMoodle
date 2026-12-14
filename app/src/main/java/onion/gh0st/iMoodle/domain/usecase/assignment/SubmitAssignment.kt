@@ -24,6 +24,7 @@ class SubmitAssignment @Inject constructor(
      * @param onlineText Texto en línea (puede estar vacío).
      * @param fileUris URIs de los archivos nuevos elegidos en el teléfono.
      * @param existingFileUrls URLs de los archivos ya entregados que se conservan.
+     * @param requiresSubmitButton `true` si hay que enviar la entrega a calificar después de guardarla.
      * @return Éxito, o el fallo ocurrido (incluido un rechazo de Moodle).
      */
     suspend operator fun invoke(
@@ -33,6 +34,7 @@ class SubmitAssignment @Inject constructor(
         onlineText: String,
         fileUris: List<String>,
         existingFileUrls: List<String> = emptyList(),
+        requiresSubmitButton: Boolean = true,
     ): Result<Unit> = repository.submit(
         AssignmentSubmission(
             assignmentId = assignmentId,
@@ -41,6 +43,7 @@ class SubmitAssignment @Inject constructor(
             onlineText = onlineText,
             newFileUris = fileUris,
             existingFileUrls = existingFileUrls,
+            requiresSubmitButton = requiresSubmitButton,
         ),
     )
 }

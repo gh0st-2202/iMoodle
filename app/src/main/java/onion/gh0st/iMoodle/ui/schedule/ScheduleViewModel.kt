@@ -121,6 +121,39 @@ class ScheduleViewModel @Inject constructor(
     }
 
     /**
+     * Muestra el siguiente día con clases, si lo hay.
+     *
+     * Se usa al deslizar el dedo hacia la izquierda sobre el Horario. En
+     * el último día no hace nada: no se da la vuelta.
+     */
+    fun showNextDay() = moveDay(offset = 1)
+
+    /**
+     * Muestra el día con clases anterior, si lo hay.
+     *
+     * Se usa al deslizar el dedo hacia la derecha sobre el Horario. En el
+     * primer día no hace nada: no se da la vuelta.
+     */
+    fun showPreviousDay() = moveDay(offset = -1)
+
+    /**
+     * Cambia el día seleccionado [offset] posiciones dentro de [ScheduleUiState.days].
+     *
+     * Si no hay día seleccionado o el destino queda fuera de la lista,
+     * no hace nada. Así el gesto se detiene en el primer y el último día
+     * en vez de saltar al extremo opuesto.
+     *
+     * @param offset Posiciones a avanzar (positivo) o retroceder (negativo).
+     */
+    private fun moveDay(offset: Int) {
+        val state = _state.value
+        val currentIndex = state.days.indexOf(state.selectedDay)
+        val targetIndex = currentIndex + offset
+        if (currentIndex < 0 || targetIndex !in state.days.indices) return
+        setDay(state.days[targetIndex])
+    }
+
+    /**
      * Lanza la carga del horario en `viewModelScope`.
      *
      * @param forceRefresh Si `true`, ignora la caché del repositorio.
@@ -144,7 +177,7 @@ class ScheduleViewModel @Inject constructor(
                 ) {
                     currentSelectedDay
                 } else {
-                    getDefaultDay(availableDays)
+                    defaultDay(availableDays)
                 }
 
                 _state.update {
@@ -224,24 +257,34 @@ class ScheduleViewModel @Inject constructor(
      * - Si no hay días (lista vacía), devuelve cadena vacía.
      *
      * @param availableDays Días con clases.
+     * @param todayName Nombre del día actual; se inyecta en los tests
+     *   para no depender del reloj del equipo.
      * @return El día por defecto a mostrar.
      */
-    private fun getDefaultDay(availableDays: List<String>): String {
-        if (availableDays.isEmpty()) return ""
+    internal fun defaultDay(
+        availableDays: List<String>,
+        todayName: String = currentDayName(),
+    ): String = when {
+        availableDays.isEmpty() -> ""
+        availableDays.contains(todayName) -> todayName
+        else -> availableDays.first()
+    }
 
-        val todayIndex = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
-        val todayName = when (todayIndex) {
-            Calendar.MONDAY -> "Lunes"
-            Calendar.TUESDAY -> "Martes"
-            Calendar.WEDNESDAY -> "Miércoles"
-            Calendar.THURSDAY -> "Jueves"
-            Calendar.FRIDAY -> "Viernes"
-            Calendar.SATURDAY -> "Sábado"
-            Calendar.SUNDAY -> "Domingo"
-            else -> ""
-        }
-
-        return if (availableDays.contains(todayName)) todayName else availableDays.first()
+    /**
+     * Nombre en español del día actual.
+     *
+     * @return `"Lunes"`, `"Martes"`… o cadena vacía si el calendario
+     *   devuelve un valor inesperado.
+     */
+    private fun currentDayName(): String = when (Calendar.getInstance().get(Calendar.DAY_OF_WEEK)) {
+        Calendar.MONDAY -> "Lunes"
+        Calendar.TUESDAY -> "Martes"
+        Calendar.WEDNESDAY -> "Miércoles"
+        Calendar.THURSDAY -> "Jueves"
+        Calendar.FRIDAY -> "Viernes"
+        Calendar.SATURDAY -> "Sábado"
+        Calendar.SUNDAY -> "Domingo"
+        else -> ""
     }
 
     /**

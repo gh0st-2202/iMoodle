@@ -133,6 +133,7 @@ internal object AlarmStorage {
         put("courseId", courseId)
         put("instanceId", instanceId)
         put("eventType", eventType)
+        put("url", url)
     }
 
     /**
@@ -157,5 +158,6 @@ internal object AlarmStorage {
         courseName = null,
         eventType = getString("eventType"),
         instanceId = optInt("instanceId", 0).takeIf { it > 0 },
+        url = optString("url", "").takeIf { it.isNotEmpty() },
     )
 }

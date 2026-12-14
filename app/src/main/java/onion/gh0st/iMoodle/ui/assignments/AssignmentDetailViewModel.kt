@@ -27,7 +27,9 @@ import onion.gh0st.iMoodle.domain.usecase.assignment.ManageSubmissionComments
 import onion.gh0st.iMoodle.domain.usecase.assignment.SubmitAssignment
 import onion.gh0st.iMoodle.domain.usecase.file.DownloadCourseFile
 import onion.gh0st.iMoodle.domain.usecase.file.OpenCourseFileExternally
+import onion.gh0st.iMoodle.domain.usecase.web.GetWebSession
 import onion.gh0st.iMoodle.ui.common.FragmentArgs
+import onion.gh0st.iMoodle.ui.common.WebUrls
 import javax.inject.Inject
 
 /**
@@ -139,6 +141,7 @@ sealed interface AssignmentDetailUiEvent {
  *   fuera los adjuntos que el WebView no puede renderizar.
  * @param downloadCourseFile Caso de uso para guardar un archivo en el
  *   almacenamiento del dispositivo.
+ * @param getWebSession Caso de uso para obtener la base de Moodle.
  */
 @HiltViewModel
 class AssignmentDetailViewModel @Inject constructor(
@@ -150,6 +153,7 @@ class AssignmentDetailViewModel @Inject constructor(
     private val manageSubmissionComments: ManageSubmissionComments,
     private val openCourseFileExternally: OpenCourseFileExternally,
     private val downloadCourseFile: DownloadCourseFile,
+    private val getWebSession: GetWebSession,
 ) : ViewModel() {
 
     private val courseId: Int = savedStateHandle.get<Int>(FragmentArgs.COURSE_ID) ?: 0
@@ -306,6 +310,7 @@ class AssignmentDetailViewModel @Inject constructor(
                 onlineText,
                 fileUris,
                 existingFileUrls,
+                assignment.requiresSubmitButton,
             )
                 .onSuccess {
                     _state.update { it.copy(isSubmitting = false) }
@@ -413,6 +418,21 @@ class AssignmentDetailViewModel @Inject constructor(
                 isDownloadingFile = false
             }
         }
+    }
+
+    /**
+     * Construye la URL canónica de la tarea en Moodle.
+     *
+     * Usa el `cmId` del detalle ya cargado, que es el identificador que
+     * entiende `mod/assign/view.php`. Devuelve `null` si la tarea aún
+     * no está cargada o si no hay sesión web.
+     *
+     * @return URL absoluta de la tarea, o `null`.
+     */
+    fun moodleAssignmentUrl(): String? {
+        val cmId = _state.value.assignment?.cmId ?: return null
+        val base = getWebSession()?.moodleBase ?: return null
+        return WebUrls.moodleAssignmentUrl(base, cmId)
     }
 
     /**

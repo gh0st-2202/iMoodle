@@ -155,6 +155,7 @@ class MoodleAssignmentRepository @Inject constructor(
             submissionGraded = submissionInfo.graded,
             canSubmit = calculateCanSubmit(assignmentJson, submissionInfo, submissionStatusResult),
             canEdit = submissionInfo.canEdit,
+            requiresSubmitButton = assignmentJson.optInt("submissiondrafts", 1) != 0,
             lastAttemptDate = submissionInfo.lastAttemptAt,
             submissionId = submissionInfo.submissionId,
             files = parseIntroFiles(assignmentJson),

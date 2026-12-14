@@ -28,9 +28,13 @@ package onion.gh0st.iMoodle.domain.model.web
  *   con OkHttp.
  *
  * @property moodleHost Host de Moodle permitido para navegar.
+ * @property moodleBase Base completa de Moodle del centro, por ejemplo
+ *   `https://…/centros/cordoba`. Permite construir URLs canónicas de
+ *   cursos y tareas sin duplicar el slug del centro en la UI.
  * @property cookies Cookies de la sesión activa.
  */
 data class WebSession(
     val moodleHost: String,
+    val moodleBase: String,
     val cookies: List<WebCookie>,
 )

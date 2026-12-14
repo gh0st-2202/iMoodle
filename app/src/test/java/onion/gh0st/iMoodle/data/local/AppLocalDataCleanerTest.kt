@@ -4,6 +4,8 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
+import onion.gh0st.iMoodle.data.pasen.PasenAttendanceCache
+import onion.gh0st.iMoodle.data.pasen.PasenEvaluableActsCache
 import onion.gh0st.iMoodle.data.pasen.PasenGradeCache
 import onion.gh0st.iMoodle.data.schedule.ScheduleCache
 import onion.gh0st.iMoodle.data.session.UserProfileCache
@@ -25,15 +27,19 @@ class AppLocalDataCleanerTest {
 
     private val scheduleCache = mockk<ScheduleCache>(relaxed = true)
     private val pasenGradeCache = mockk<PasenGradeCache>(relaxed = true)
+    private val pasenAttendanceCache = mockk<PasenAttendanceCache>(relaxed = true)
+    private val pasenEvaluableActsCache = mockk<PasenEvaluableActsCache>(relaxed = true)
     private val userProfileCache = mockk<UserProfileCache>(relaxed = true)
 
     @Test
-    fun `clear empties the database and both caches`() = runTest {
+    fun `clear empties the database and all caches`() = runTest {
         var databaseCleared = false
         val cleaner = AppLocalDataCleaner(
             databaseCleaner = { databaseCleared = true },
             scheduleCache = scheduleCache,
             pasenGradeCache = pasenGradeCache,
+            pasenAttendanceCache = pasenAttendanceCache,
+            pasenEvaluableActsCache = pasenEvaluableActsCache,
             userProfileCache = userProfileCache,
         )
 
@@ -41,6 +47,9 @@ class AppLocalDataCleanerTest {
 
         assertTrue(databaseCleared)
         coVerify(exactly = 1) { scheduleCache.clearAll() }
+        coVerify(exactly = 1) { pasenGradeCache.clearAll() }
+        coVerify(exactly = 1) { pasenAttendanceCache.clearAll() }
+        coVerify(exactly = 1) { pasenEvaluableActsCache.clearAll() }
         coVerify(exactly = 1) { userProfileCache.clearAll() }
     }
 
@@ -50,6 +59,8 @@ class AppLocalDataCleanerTest {
             databaseCleaner = { throw IllegalStateException("disco lleno") },
             scheduleCache = scheduleCache,
             pasenGradeCache = pasenGradeCache,
+            pasenAttendanceCache = pasenAttendanceCache,
+            pasenEvaluableActsCache = pasenEvaluableActsCache,
             userProfileCache = userProfileCache,
         )
 
@@ -58,6 +69,8 @@ class AppLocalDataCleanerTest {
         assertTrue(error is IllegalStateException)
         assertEquals("disco lleno", error?.message)
         coVerify(exactly = 1) { scheduleCache.clearAll() }
+        coVerify(exactly = 1) { pasenAttendanceCache.clearAll() }
+        coVerify(exactly = 1) { pasenEvaluableActsCache.clearAll() }
         coVerify(exactly = 1) { userProfileCache.clearAll() }
     }
 
@@ -68,11 +81,15 @@ class AppLocalDataCleanerTest {
             databaseCleaner = { },
             scheduleCache = scheduleCache,
             pasenGradeCache = pasenGradeCache,
+            pasenAttendanceCache = pasenAttendanceCache,
+            pasenEvaluableActsCache = pasenEvaluableActsCache,
             userProfileCache = userProfileCache,
         )
 
         runCatching { cleaner.clear() }
 
+        coVerify(exactly = 1) { pasenAttendanceCache.clearAll() }
+        coVerify(exactly = 1) { pasenEvaluableActsCache.clearAll() }
         coVerify(exactly = 1) { userProfileCache.clearAll() }
     }
 }

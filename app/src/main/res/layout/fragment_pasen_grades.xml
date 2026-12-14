@@ -17,6 +17,8 @@
             android:id="@+id/toolbar_pasen_grades"
             android:layout_width="match_parent"
             android:layout_height="?attr/actionBarSize"
+            app:navigationIcon="@drawable/ic_arrow_back"
+            app:navigationIconTint="?attr/appAccent"
             app:title="@string/title_pasen_grades"
             app:titleTextColor="@color/texto_principal" />
 
@@ -44,6 +46,7 @@
         app:layout_behavior="@string/appbar_scrolling_view_behavior">
 
         <FrameLayout
+            android:id="@+id/pasenGradesContent"
             android:layout_width="match_parent"
             android:layout_height="match_parent">
 

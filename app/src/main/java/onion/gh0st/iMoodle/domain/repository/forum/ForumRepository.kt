@@ -117,4 +117,57 @@ interface ForumRepository {
      * @return ID del post creado.
      */
     suspend fun addReply(parentPostId: Int, subject: String, message: String): Int
+
+    /**
+     * Edita un post propio (o uno que el usuario pueda moderar).
+     *
+     * ## Quién decide el permiso
+     *
+     * Moodle valida `mod/forum:editanypost` y la autoría. La app solo
+     * llama a este método cuando el post trae `canEdit = true`.
+     *
+     * @param postId ID del post a editar.
+     * @param subject Nuevo asunto.
+     * @param message Nuevo cuerpo en HTML seguro.
+     * @return `true` si Moodle confirma la edición.
+     */
+    suspend fun updatePost(postId: Int, subject: String, message: String): Boolean = false
+
+    /**
+     * Borra un post propio (o uno que el usuario pueda moderar).
+     *
+     * Si el post es el mensaje inicial, Moodle borra la discusión
+     * completa.
+     *
+     * @param postId ID del post a borrar.
+     * @return `true` si Moodle confirma el borrado.
+     */
+    suspend fun deletePost(postId: Int): Boolean = false
+
+    /**
+     * Suscribe o desuscribe al usuario de una discusión.
+     *
+     * @param forumId ID del foro.
+     * @param discussionId ID de la discusión.
+     * @param subscribed `true` para suscribirse, `false` para dejar de
+     *   seguirla.
+     * @return `true` si Moodle confirma el cambio.
+     */
+    suspend fun setSubscription(
+        forumId: Int,
+        discussionId: Int,
+        subscribed: Boolean,
+    ): Boolean = false
+
+    /**
+     * Marca una discusión como leída.
+     *
+     * ## Cuándo se llama
+     *
+     * Al abrir el detalle de la discusión, después de cargar los
+     * posts. Moodle actualiza el seguimiento de lectura del usuario.
+     *
+     * @param discussionId ID de la discusión.
+     */
+    suspend fun markDiscussionRead(discussionId: Int) = Unit
 }

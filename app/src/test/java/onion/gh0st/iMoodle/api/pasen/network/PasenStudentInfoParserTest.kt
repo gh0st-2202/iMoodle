@@ -23,13 +23,29 @@ class PasenStudentInfoParserTest {
     }
 
     @Test
-    fun `throws when success is false`() {
-        val exception = runCatching {
-            PasenStudentInfoParser.parse("""{"success":false,"message":"No autorizado"}""")
-        }.exceptionOrNull()
+    fun `ignores success and parses data like the APK`() {
+        val sections = PasenStudentInfoParser.parse(
+            """
+            {
+              "success": false,
+              "data": [
+                {
+                  "section": "Datos Personales",
+                  "items": [["Edad", "21 años"]]
+                }
+              ]
+            }
+            """.trimIndent(),
+        )
 
-        assertTrue(exception is IllegalStateException)
-        assertEquals("No autorizado", exception?.message)
+        assertEquals(1, sections.size)
+        assertEquals("Datos Personales", sections.single().title)
+        assertEquals("Edad" to "21 años", sections.single().items.single())
+    }
+
+    @Test
+    fun `a response without data returns an empty list`() {
+        assertTrue(PasenStudentInfoParser.parse("""{"success":false,"message":"No autorizado"}""").isEmpty())
     }
 
     @Test

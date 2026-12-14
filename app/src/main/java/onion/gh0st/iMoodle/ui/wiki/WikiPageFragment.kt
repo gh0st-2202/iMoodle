@@ -19,6 +19,7 @@ import onion.gh0st.iMoodle.ui.common.HtmlUtils
 import onion.gh0st.iMoodle.ui.web.WebLinks
 import onion.gh0st.iMoodle.ui.common.applySystemBarsInsets
 import onion.gh0st.iMoodle.ui.common.showToast
+import onion.gh0st.iMoodle.ui.web.setupModuleMoodleMenu
 
 /**
  * Pantalla con el contenido de una página de wiki.
@@ -47,6 +48,9 @@ class WikiPageFragment : Fragment(R.layout.fragment_wiki_page) {
     /** Título recibido como argumento, para mostrarlo mientras carga. */
     private var initialTitle: String = ""
 
+    /** URL de la wiki en Moodle, para «Abrir en Moodle». */
+    private var moduleUrl: String? = null
+
     /** ViewModel de la pantalla. */
     private val viewModel: WikiPageViewModel by viewModels()
 
@@ -58,13 +62,19 @@ class WikiPageFragment : Fragment(R.layout.fragment_wiki_page) {
          * @param pageId ID de la página.
          * @param title Título de la página, usado mientras se carga el
          *   contenido.
+         * @param moduleUrl URL de la wiki en Moodle, si se conoce.
          * @return El fragmento con sus argumentos ya configurados.
          */
-        fun newInstance(pageId: Int, title: String): WikiPageFragment =
+        fun newInstance(
+            pageId: Int,
+            title: String,
+            moduleUrl: String? = null,
+        ): WikiPageFragment =
             WikiPageFragment().apply {
                 arguments = Bundle().apply {
                     putInt(FragmentArgs.WIKI_PAGE_ID, pageId)
                     putString(FragmentArgs.WIKI_PAGE_TITLE, title)
+                    putString(FragmentArgs.MODULE_URL, moduleUrl)
                 }
             }
     }
@@ -77,6 +87,7 @@ class WikiPageFragment : Fragment(R.layout.fragment_wiki_page) {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         initialTitle = arguments?.getString(FragmentArgs.WIKI_PAGE_TITLE).orEmpty()
+        moduleUrl = arguments?.getString(FragmentArgs.MODULE_URL)
     }
 
     /**
@@ -94,8 +105,8 @@ class WikiPageFragment : Fragment(R.layout.fragment_wiki_page) {
     }
 
     /**
-     * Configura la barra superior: título, flecha de volver y acción de
-     * edición.
+     * Configura la barra superior: título, flecha de volver, acción de
+     * edición y «Abrir en Moodle».
      *
      * @param binding Vistas de la pantalla.
      */
@@ -104,9 +115,12 @@ class WikiPageFragment : Fragment(R.layout.fragment_wiki_page) {
         binding.toolbarWikiPage.setNavigationOnClickListener {
             parentFragmentManager.popBackStack()
         }
-        binding.toolbarWikiPage.inflateMenu(R.menu.menu_wiki_page)
-        binding.toolbarWikiPage.setOnMenuItemClickListener { menuItem ->
-            if (menuItem.itemId != R.id.action_wiki_edit) return@setOnMenuItemClickListener false
+        binding.toolbarWikiPage.setupModuleMoodleMenu(
+            moduleUrl = moduleUrl,
+            moduleName = initialTitle,
+            menuRes = R.menu.menu_wiki_page,
+        ) { menuItem ->
+            if (menuItem.itemId != R.id.action_wiki_edit) return@setupModuleMoodleMenu false
             showEditDialog()
             true
         }

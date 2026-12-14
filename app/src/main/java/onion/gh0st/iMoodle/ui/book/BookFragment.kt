@@ -16,6 +16,7 @@ import onion.gh0st.iMoodle.databinding.FragmentBookBinding
 import onion.gh0st.iMoodle.ui.common.FragmentArgs
 import onion.gh0st.iMoodle.ui.common.HtmlUtils
 import onion.gh0st.iMoodle.ui.web.WebLinks
+import onion.gh0st.iMoodle.ui.web.setupModuleMoodleMenu
 import onion.gh0st.iMoodle.ui.common.applySystemBarsInsets
 import onion.gh0st.iMoodle.ui.common.showToast
 
@@ -29,13 +30,21 @@ class BookFragment : Fragment(R.layout.fragment_book) {
 
     private val viewModel: BookViewModel by viewModels()
 
+    private var moduleUrl: String? = null
+
     companion object {
-        fun newInstance(courseId: Int, instanceId: Int, moduleName: String): BookFragment =
+        fun newInstance(
+            courseId: Int,
+            instanceId: Int,
+            moduleName: String,
+            moduleUrl: String? = null,
+        ): BookFragment =
             BookFragment().apply {
                 arguments = Bundle().apply {
                     putInt(FragmentArgs.COURSE_ID, courseId)
                     putInt(FragmentArgs.MODULE_INSTANCE_ID, instanceId)
                     putString(FragmentArgs.MODULE_NAME, moduleName)
+                    putString(FragmentArgs.MODULE_URL, moduleUrl)
                 }
             }
     }
@@ -43,6 +52,7 @@ class BookFragment : Fragment(R.layout.fragment_book) {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         moduleName = arguments?.getString(FragmentArgs.MODULE_NAME).orEmpty()
+        moduleUrl = arguments?.getString(FragmentArgs.MODULE_URL)
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -56,6 +66,7 @@ class BookFragment : Fragment(R.layout.fragment_book) {
     private fun setupToolbar(binding: FragmentBookBinding) {
         binding.toolbarBook.title = moduleName.ifBlank { getString(R.string.title_book) }
         binding.toolbarBook.setNavigationOnClickListener { parentFragmentManager.popBackStack() }
+        binding.toolbarBook.setupModuleMoodleMenu(moduleUrl, moduleName)
     }
 
     private fun observeUi(binding: FragmentBookBinding) {

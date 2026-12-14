@@ -1,0 +1,63 @@
+{
+  "@class": "es.juntadeandalucia.ced.seneca.commons.json.impl.JSONResponseImpl",
+  "success": true,
+  "message": "OK",
+  "data": [
+    {
+      "@class": "es.juntadeandalucia.ced.seneca.commons.models.dto.SeccionDatosDTO",
+      "section": "noviembre 2026",
+      "items": [
+        {
+          "type": "I",
+          "subject": "Asignatura de ejemplo A",
+          "dateabsence": "20/11/2026",
+          "motive": "",
+          "typetext": "Injustificada",
+          "section": "8:30 - 9:30",
+          "filename": "",
+          "codeabsence": 1001,
+          "codejustification": null,
+          "codemotive": null,
+          "canjustified": false,
+          "observation": "",
+          "url": ""
+        },
+        {
+          "type": "J",
+          "subject": "Asignatura de ejemplo B",
+          "dateabsence": "20/11/2026",
+          "motive": "Cita médica",
+          "typetext": "Justificada",
+          "section": "13:00 - 14:00",
+          "filename": "",
+          "codeabsence": 1002,
+          "codejustification": null,
+          "codemotive": null,
+          "canjustified": false,
+          "observation": "",
+          "url": ""
+        },
+        {
+          "type": "J",
+          "subject": "",
+          "dateabsence": "11/11/2026",
+          "motive": "",
+          "typetext": "Justificada",
+          "section": "Día completo",
+          "filename": "",
+          "codeabsence": 1003,
+          "codejustification": null,
+          "codemotive": null,
+          "canjustified": false,
+          "observation": "",
+          "url": ""
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "meta": {
+    "@class": "es.juntadeandalucia.ced.seneca.commons.json.impl.JSONMetaImpl",
+    "version": "1.0"
+  }
+}

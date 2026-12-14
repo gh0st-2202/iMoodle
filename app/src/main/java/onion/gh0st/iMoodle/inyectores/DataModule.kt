@@ -15,11 +15,14 @@ import onion.gh0st.iMoodle.api.moodle.repository.MoodleCourseRepository
 import onion.gh0st.iMoodle.api.moodle.repository.MoodleForumRepository
 import onion.gh0st.iMoodle.api.moodle.repository.MoodleGlossaryRepository
 import onion.gh0st.iMoodle.api.moodle.repository.MoodleGradeRepository
+import onion.gh0st.iMoodle.api.moodle.repository.MoodleMessageRepository
 import onion.gh0st.iMoodle.api.moodle.repository.MoodleQuizRepository
 import onion.gh0st.iMoodle.api.moodle.repository.MoodleSubmissionCommentsRepository
 import onion.gh0st.iMoodle.api.moodle.repository.MoodleWikiRepository
 import onion.gh0st.iMoodle.api.pasen.repository.PasenScheduleRepository
 import onion.gh0st.iMoodle.api.pasen.repository.PasenGradeRepository as ApiPasenGradeRepository
+import onion.gh0st.iMoodle.api.pasen.repository.PasenAttendanceRepository as ApiPasenAttendanceRepository
+import onion.gh0st.iMoodle.api.pasen.repository.PasenEvaluableActsRepository as ApiPasenEvaluableActsRepository
 import onion.gh0st.iMoodle.api.pasen.repository.PasenUserProfileRepository
 import onion.gh0st.iMoodle.data.auth.EncryptedCredentialsStore
 import onion.gh0st.iMoodle.data.auth.EncryptedTokenStore
@@ -48,8 +51,13 @@ import onion.gh0st.iMoodle.domain.repository.file.FileDownloader
 import onion.gh0st.iMoodle.domain.repository.forum.ForumRepository
 import onion.gh0st.iMoodle.domain.repository.glossary.GlossaryRepository
 import onion.gh0st.iMoodle.domain.repository.grade.GradeRepository
+import onion.gh0st.iMoodle.domain.repository.message.MessageRepository
 import onion.gh0st.iMoodle.domain.repository.pasen.PasenGradeRepository as DomainPasenGradeRepository
+import onion.gh0st.iMoodle.domain.repository.pasen.PasenAttendanceRepository as DomainPasenAttendanceRepository
+import onion.gh0st.iMoodle.domain.repository.pasen.PasenEvaluableActsRepository as DomainPasenEvaluableActsRepository
+import onion.gh0st.iMoodle.domain.repository.notification.ContentUpdateNotifier
 import onion.gh0st.iMoodle.domain.repository.notification.NotificationScheduler
+import onion.gh0st.iMoodle.domain.repository.sync.BackgroundSyncScheduler
 import onion.gh0st.iMoodle.domain.repository.quiz.QuizRepository
 import onion.gh0st.iMoodle.domain.repository.schedule.ScheduleRepository
 import onion.gh0st.iMoodle.domain.repository.session.AuthRepository
@@ -63,7 +71,9 @@ import onion.gh0st.iMoodle.domain.repository.update.UpdateRepository
 import onion.gh0st.iMoodle.domain.repository.web.WebCookieRefresher
 import onion.gh0st.iMoodle.domain.repository.web.WebSessionRepository
 import onion.gh0st.iMoodle.domain.repository.wiki.WikiRepository
+import onion.gh0st.iMoodle.notifications.AndroidContentUpdateNotifier
 import onion.gh0st.iMoodle.notifications.DefaultNotificationScheduler
+import onion.gh0st.iMoodle.notifications.WorkManagerBackgroundSyncScheduler
 import javax.inject.Singleton
 
 /**
@@ -303,6 +313,31 @@ abstract class DataModule {
     abstract fun bindGradeRepository(impl: MoodleGradeRepository): GradeRepository
 
     /**
+     * Vincula el contrato [MessageRepository] con su implementación
+     * real, [MoodleMessageRepository].
+     */
+    @Binds @Singleton
+    abstract fun bindMessageRepository(impl: MoodleMessageRepository): MessageRepository
+
+    /**
+     * Vincula el publicador de novedades con su implementación de
+     * Android.
+     */
+    @Binds @Singleton
+    abstract fun bindContentUpdateNotifier(
+        impl: AndroidContentUpdateNotifier,
+    ): ContentUpdateNotifier
+
+    /**
+     * Vincula el programador de la sincronización periódica con
+     * `WorkManager`.
+     */
+    @Binds @Singleton
+    abstract fun bindBackgroundSyncScheduler(
+        impl: WorkManagerBackgroundSyncScheduler,
+    ): BackgroundSyncScheduler
+
+    /**
      * Vincula el contrato [CompletionRepository] con su implementación real,
      * [MoodleCompletionRepository]. Hilt inyecta esta última cada vez que se pide la interfaz.
      */
@@ -315,4 +350,22 @@ abstract class DataModule {
      */
     @Binds @Singleton
     abstract fun bindPasenGradeRepository(impl: ApiPasenGradeRepository): DomainPasenGradeRepository
+
+    /**
+     * Vincula el contrato [DomainPasenAttendanceRepository] con su
+     * implementación real, [ApiPasenAttendanceRepository].
+     */
+    @Binds @Singleton
+    abstract fun bindPasenAttendanceRepository(
+        impl: ApiPasenAttendanceRepository,
+    ): DomainPasenAttendanceRepository
+
+    /**
+     * Vincula el contrato [DomainPasenEvaluableActsRepository] con su
+     * implementación real, [ApiPasenEvaluableActsRepository].
+     */
+    @Binds @Singleton
+    abstract fun bindPasenEvaluableActsRepository(
+        impl: ApiPasenEvaluableActsRepository,
+    ): DomainPasenEvaluableActsRepository
 }

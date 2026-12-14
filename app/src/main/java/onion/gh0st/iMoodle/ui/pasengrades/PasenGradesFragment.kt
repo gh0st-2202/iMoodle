@@ -15,7 +15,10 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import onion.gh0st.iMoodle.R
 import onion.gh0st.iMoodle.databinding.FragmentPasenGradesBinding
+import onion.gh0st.iMoodle.ui.common.animatePageChange
 import onion.gh0st.iMoodle.ui.common.applySystemBarsInsets
+import onion.gh0st.iMoodle.ui.common.onHorizontalFling
+import onion.gh0st.iMoodle.ui.common.pageShift
 import onion.gh0st.iMoodle.ui.common.showToast
 
 /**
@@ -23,17 +26,27 @@ import onion.gh0st.iMoodle.ui.common.showToast
  *
  * ## Qué muestra
  *
- * - **Chips de convocatorias** (1ª Evaluación, 2ª…), como los días
- *   de la semana en el Horario.
+ * - **Chips de convocatorias** (1ª Evaluación, 2ª…).
  * - **Lista de asignaturas** de la convocatoria seleccionada, con su
  *   nota.
  * - **Pull-to-refresh** para recargar.
+ *
+ * ## Cómo se abre
+ *
+ * Desde Perfil › Mis datos académicos, como pantalla de detalle con
+ * su propia toolbar y flecha de volver.
  */
 @AndroidEntryPoint
 class PasenGradesFragment : Fragment(R.layout.fragment_pasen_grades) {
 
     /** ViewModel de la pantalla. */
     private val viewModel: PasenGradesViewModel by viewModels()
+
+    /**
+     * Última convocatoria pintada, para calcular la dirección de la
+     * transición cuando cambia (deslizando o con los chips).
+     */
+    private var shownConvocatoria: String? = null
 
     /**
      * Ciclo de vida de la vista.
@@ -44,6 +57,10 @@ class PasenGradesFragment : Fragment(R.layout.fragment_pasen_grades) {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val binding = FragmentPasenGradesBinding.bind(view)
         binding.appBarPasenGrades.applySystemBarsInsets()
+        binding.toolbarPasenGrades.setNavigationOnClickListener {
+            parentFragmentManager.popBackStack()
+        }
+        shownConvocatoria = null
 
         val adapter = PasenGradesAdapter()
         setupRecyclerView(binding, adapter)
@@ -54,6 +71,10 @@ class PasenGradesFragment : Fragment(R.layout.fragment_pasen_grades) {
     /**
      * Configura el `RecyclerView` y el pull-to-refresh.
      *
+     * Se desactiva el animador de items: al cambiar de convocatoria, la
+     * transición la hace el contenedor completo (como una página), no
+     * cada fila.
+     *
      * @param binding Binding de la vista.
      * @param adapter Adapter ya construido.
      */
@@ -63,6 +84,21 @@ class PasenGradesFragment : Fragment(R.layout.fragment_pasen_grades) {
     ) {
         binding.rvPasenGrades.layoutManager = LinearLayoutManager(requireContext())
         binding.rvPasenGrades.adapter = adapter
+        binding.rvPasenGrades.itemAnimator = null
+        binding.rvPasenGrades.onHorizontalFling(
+            onSwipeLeft = viewModel::showNextConvocatoria,
+            onSwipeRight = viewModel::showPreviousConvocatoria,
+        )
+        /*
+         * Con la lista vacía la RecyclerView está oculta y el toque cae en
+         * el contenedor. Se escucha ahí también para que el gesto siga
+         * funcionando sin datos.
+         */
+        binding.pasenGradesContent.onHorizontalFling(
+            onSwipeLeft = viewModel::showNextConvocatoria,
+            onSwipeRight = viewModel::showPreviousConvocatoria,
+            consumeTouches = true,
+        )
         binding.swipeRefreshPasenGrades.setOnRefreshListener { viewModel.refresh() }
         binding.btnPasenGradesRetry.setOnClickListener { viewModel.refresh() }
     }
@@ -109,10 +145,19 @@ class PasenGradesFragment : Fragment(R.layout.fragment_pasen_grades) {
             }
             binding.btnPasenGradesRetry.isVisible = state.hasError && state.subjects.isEmpty()
 
-            if (binding.chipGroupConvocatorias.tag != state.convocatorias) {
-                binding.chipGroupConvocatorias.tag = state.convocatorias
+            val convocatoriaSelection = state.convocatorias to state.selectedConvocatoria
+            if (binding.chipGroupConvocatorias.tag != convocatoriaSelection) {
+                binding.chipGroupConvocatorias.tag = convocatoriaSelection
                 populateChips(binding.chipGroupConvocatorias, state.convocatorias, state.selectedConvocatoria)
             }
+
+            val previousConvocatoria = shownConvocatoria
+            if (previousConvocatoria != null && previousConvocatoria != state.selectedConvocatoria) {
+                val fromIndex = state.convocatorias.indexOfFirst { it.course == previousConvocatoria }
+                val toIndex = state.convocatorias.indexOfFirst { it.course == state.selectedConvocatoria }
+                binding.pasenGradesContent.animatePageChange(pageShift(fromIndex, toIndex))
+            }
+            shownConvocatoria = state.selectedConvocatoria
         }
     }
 

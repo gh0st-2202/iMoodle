@@ -18,6 +18,7 @@ import onion.gh0st.iMoodle.ui.common.FragmentArgs
 import onion.gh0st.iMoodle.ui.common.HtmlUtils
 import onion.gh0st.iMoodle.ui.common.applySystemBarsInsets
 import onion.gh0st.iMoodle.ui.common.showToast
+import onion.gh0st.iMoodle.ui.web.setupModuleMoodleMenu
 
 /**
  * Pantalla con la lista de archivos de un módulo de curso.
@@ -46,6 +47,9 @@ class CourseFilesFragment : Fragment(R.layout.fragment_course_files) {
     /** Descripción del módulo, recibida como argumento. */
     private var moduleDescription: String? = null
 
+    /** URL del módulo en Moodle, para «Abrir en Moodle». */
+    private var moduleUrl: String? = null
+
     /** ViewModel de la pantalla. */
     private val viewModel: CourseFilesViewModel by viewModels()
 
@@ -60,6 +64,7 @@ class CourseFilesFragment : Fragment(R.layout.fragment_course_files) {
          * @param moduleName Nombre visible del módulo (opcional).
          * @param moduleDescription Descripción HTML del módulo
          *   (opcional).
+         * @param moduleUrl URL del módulo en Moodle (opcional).
          * @return El Fragment listo para añadir al `FragmentManager`.
          */
         fun newInstance(
@@ -67,12 +72,14 @@ class CourseFilesFragment : Fragment(R.layout.fragment_course_files) {
             moduleId: Int,
             moduleName: String? = null,
             moduleDescription: String? = null,
+            moduleUrl: String? = null,
         ): CourseFilesFragment = CourseFilesFragment().apply {
             arguments = Bundle().apply {
                 putInt(FragmentArgs.COURSE_ID, courseId)
                 putInt(FragmentArgs.MODULE_ID, moduleId)
                 putString(FragmentArgs.MODULE_NAME, moduleName)
                 putString(FragmentArgs.MODULE_DESCRIPTION, moduleDescription)
+                putString(FragmentArgs.MODULE_URL, moduleUrl)
             }
         }
     }
@@ -90,6 +97,7 @@ class CourseFilesFragment : Fragment(R.layout.fragment_course_files) {
         super.onCreate(savedInstanceState)
         moduleName = arguments?.getString(FragmentArgs.MODULE_NAME)
         moduleDescription = arguments?.getString(FragmentArgs.MODULE_DESCRIPTION)
+        moduleUrl = arguments?.getString(FragmentArgs.MODULE_URL)
     }
 
     /**
@@ -118,6 +126,7 @@ class CourseFilesFragment : Fragment(R.layout.fragment_course_files) {
         binding.toolbarFiles.setNavigationOnClickListener {
             parentFragmentManager.popBackStack()
         }
+        binding.toolbarFiles.setupModuleMoodleMenu(moduleUrl, moduleName)
     }
 
     /**

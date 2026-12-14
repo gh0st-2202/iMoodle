@@ -1,0 +1,80 @@
+package onion.gh0st.iMoodle.data.pasen
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * Tests de [PasenEvaluableActsCache].
+ *
+ * Protegen el guardado por usuario, la lectura desde disco y el borrado
+ * al cerrar sesión.
+ */
+@RunWith(RobolectricTestRunner::class)
+class PasenEvaluableActsCacheTest {
+
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val cache = PasenEvaluableActsCache(context)
+
+    @Before
+    fun setUp() = runTest {
+        cache.clearAll()
+    }
+
+    @Test
+    fun `an unknown user has no cached evaluable acts`() = runTest {
+        assertNull(cache.get("12345678Z"))
+    }
+
+    @Test
+    fun `raw json is stored and read back`() = runTest {
+        cache.put("12345678Z", RAW_JSON)
+
+        val cached = checkNotNull(cache.get("12345678Z"))
+        assertEquals(RAW_JSON, cached.rawJson)
+        assertTrue(cached.updatedAt > 0L)
+    }
+
+    @Test
+    fun `a new instance reads the cache from disk`() = runTest {
+        cache.put("12345678Z", RAW_JSON)
+
+        val freshCache = PasenEvaluableActsCache(context)
+
+        assertEquals(RAW_JSON, freshCache.get("12345678Z")?.rawJson)
+    }
+
+    @Test
+    fun `clearing one user keeps the others`() = runTest {
+        cache.put("ana", RAW_JSON)
+        cache.put("juan", RAW_JSON)
+
+        cache.clear("ana")
+
+        assertNull(cache.get("ana"))
+        assertNotNull(cache.get("juan"))
+    }
+
+    @Test
+    fun `clearing all users empties the cache`() = runTest {
+        cache.put("ana", RAW_JSON)
+        cache.put("juan", RAW_JSON)
+
+        cache.clearAll()
+
+        assertNull(cache.get("ana"))
+        assertNull(cache.get("juan"))
+    }
+
+    private companion object {
+        const val RAW_JSON = """{"success":true,"data":[{"description":"1ª Evaluación"}]}"""
+    }
+}

@@ -9,6 +9,7 @@ import onion.gh0st.iMoodle.domain.model.course.CourseModule
 import onion.gh0st.iMoodle.ui.common.FragmentArgs
 import onion.gh0st.iMoodle.ui.common.HtmlUtils
 import onion.gh0st.iMoodle.ui.common.applySystemBarsInsets
+import onion.gh0st.iMoodle.ui.web.setupModuleMoodleMenu
 
 /**
  * Fragment de "fallback" para módulos sin pantalla específica.
@@ -52,6 +53,9 @@ class GenericModuleFragment : Fragment(R.layout.fragment_generic_module) {
     /** Descripción del módulo, recibida como argumento. */
     private var moduleDescription: String = ""
 
+    /** URL del módulo en Moodle, para «Abrir en Moodle». */
+    private var moduleUrl: String? = null
+
     companion object {
 
         /**
@@ -60,9 +64,9 @@ class GenericModuleFragment : Fragment(R.layout.fragment_generic_module) {
          *
          * ## Qué argumentos recibe
          *
-         * Solo nombre y descripción. El resto de campos de
-         * `CourseModule` (id, instance, modname, url, files) no se
-         * usan en esta pantalla.
+         * Nombre, descripción y URL del módulo. Los demás campos de
+         * `CourseModule` (id, instance, modname, files) no se usan en
+         * esta pantalla.
          *
          * @param module Módulo crudo de Moodle.
          * @return El Fragment listo para añadir al `FragmentManager`.
@@ -72,6 +76,7 @@ class GenericModuleFragment : Fragment(R.layout.fragment_generic_module) {
                 arguments = Bundle().apply {
                     putString(FragmentArgs.MODULE_NAME, module.name)
                     putString(FragmentArgs.MODULE_DESCRIPTION, module.description)
+                    putString(FragmentArgs.MODULE_URL, module.url)
                 }
             }
     }
@@ -89,6 +94,7 @@ class GenericModuleFragment : Fragment(R.layout.fragment_generic_module) {
         super.onCreate(savedInstanceState)
         moduleName = arguments?.getString(FragmentArgs.MODULE_NAME) ?: ""
         moduleDescription = arguments?.getString(FragmentArgs.MODULE_DESCRIPTION) ?: ""
+        moduleUrl = arguments?.getString(FragmentArgs.MODULE_URL)
     }
 
     /**
@@ -121,6 +127,7 @@ class GenericModuleFragment : Fragment(R.layout.fragment_generic_module) {
         binding.toolbarGeneric.setNavigationOnClickListener {
             parentFragmentManager.popBackStack()
         }
+        binding.toolbarGeneric.setupModuleMoodleMenu(moduleUrl, moduleName)
     }
 
     /**

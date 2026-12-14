@@ -57,6 +57,38 @@ class PasenGradesViewModelTest {
     }
 
     @Test
+    fun `showNextConvocatoria advances and stops at the last`() = runTest {
+        repo.grades = listOf(
+            PasenConvocatoria("1ª Evaluación", true, "", "", false, 1, emptyList()),
+            PasenConvocatoria("2ª Evaluación", false, "", "", true, 2, emptyList()),
+        )
+        val vm = createViewModel()
+        vm.setConvocatoria("1ª Evaluación")
+
+        vm.showNextConvocatoria()
+        assertEquals("2ª Evaluación", vm.state.value.selectedConvocatoria)
+
+        vm.showNextConvocatoria()
+        assertEquals("2ª Evaluación", vm.state.value.selectedConvocatoria)
+    }
+
+    @Test
+    fun `showPreviousConvocatoria returns and stops at the first`() = runTest {
+        repo.grades = listOf(
+            PasenConvocatoria("1ª Evaluación", true, "", "", false, 1, emptyList()),
+            PasenConvocatoria("2ª Evaluación", false, "", "", true, 2, emptyList()),
+        )
+        val vm = createViewModel()
+        vm.setConvocatoria("2ª Evaluación")
+
+        vm.showPreviousConvocatoria()
+        assertEquals("1ª Evaluación", vm.state.value.selectedConvocatoria)
+
+        vm.showPreviousConvocatoria()
+        assertEquals("1ª Evaluación", vm.state.value.selectedConvocatoria)
+    }
+
+    @Test
     fun `load error emits an error event`() = runTest {
         repo.gradeError = RuntimeException("boom")
 

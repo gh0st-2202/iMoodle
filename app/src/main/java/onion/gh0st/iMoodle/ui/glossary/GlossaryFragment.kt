@@ -18,6 +18,7 @@ import onion.gh0st.iMoodle.domain.model.glossary.GlossaryEntry
 import onion.gh0st.iMoodle.ui.common.FragmentArgs
 import onion.gh0st.iMoodle.ui.common.applySystemBarsInsets
 import onion.gh0st.iMoodle.ui.common.showToast
+import onion.gh0st.iMoodle.ui.web.setupModuleMoodleMenu
 
 /**
  * Pantalla de un glosario de Moodle.
@@ -45,6 +46,9 @@ class GlossaryFragment : Fragment(R.layout.fragment_glossary) {
     /** Nombre del glosario, recibido como argumento. */
     private var glossaryName: String = ""
 
+    /** URL del glosario en Moodle, para «Abrir en Moodle». */
+    private var moduleUrl: String? = null
+
     /** ViewModel de la pantalla. */
     private val viewModel: GlossaryViewModel by viewModels()
 
@@ -56,13 +60,19 @@ class GlossaryFragment : Fragment(R.layout.fragment_glossary) {
          * @param glossaryId ID de la instancia del glosario.
          * @param glossaryName Nombre del glosario, que se muestra como
          *   título.
+         * @param moduleUrl URL del glosario en Moodle, si se conoce.
          * @return El fragmento con sus argumentos ya configurados.
          */
-        fun newInstance(glossaryId: Int, glossaryName: String): GlossaryFragment =
+        fun newInstance(
+            glossaryId: Int,
+            glossaryName: String,
+            moduleUrl: String? = null,
+        ): GlossaryFragment =
             GlossaryFragment().apply {
                 arguments = Bundle().apply {
                     putInt(FragmentArgs.GLOSSARY_ID, glossaryId)
                     putString(FragmentArgs.MODULE_NAME, glossaryName)
+                    putString(FragmentArgs.MODULE_URL, moduleUrl)
                 }
             }
     }
@@ -75,6 +85,7 @@ class GlossaryFragment : Fragment(R.layout.fragment_glossary) {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         glossaryName = arguments?.getString(FragmentArgs.MODULE_NAME) ?: ""
+        moduleUrl = arguments?.getString(FragmentArgs.MODULE_URL)
     }
 
     /**
@@ -104,6 +115,7 @@ class GlossaryFragment : Fragment(R.layout.fragment_glossary) {
         binding.toolbarGlossary.setNavigationOnClickListener {
             parentFragmentManager.popBackStack()
         }
+        binding.toolbarGlossary.setupModuleMoodleMenu(moduleUrl, glossaryName)
     }
 
     /**

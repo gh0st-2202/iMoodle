@@ -18,6 +18,7 @@ import onion.gh0st.iMoodle.domain.model.wiki.WikiPage
 import onion.gh0st.iMoodle.ui.common.FragmentArgs
 import onion.gh0st.iMoodle.ui.common.applySystemBarsInsets
 import onion.gh0st.iMoodle.ui.common.showToast
+import onion.gh0st.iMoodle.ui.web.setupModuleMoodleMenu
 
 /**
  * Pantalla de una wiki de Moodle.
@@ -41,6 +42,9 @@ class WikiFragment : Fragment(R.layout.fragment_wiki) {
     /** Nombre de la wiki, recibido como argumento. */
     private var wikiName: String = ""
 
+    /** URL de la wiki en Moodle, para «Abrir en Moodle». */
+    private var moduleUrl: String? = null
+
     /** ViewModel de la pantalla. */
     private val viewModel: WikiViewModel by viewModels()
 
@@ -53,11 +57,16 @@ class WikiFragment : Fragment(R.layout.fragment_wiki) {
          * @param wikiName Nombre de la wiki, que se muestra como título.
          * @return El fragmento con sus argumentos ya configurados.
          */
-        fun newInstance(wikiId: Int, wikiName: String): WikiFragment =
+        fun newInstance(
+            wikiId: Int,
+            wikiName: String,
+            moduleUrl: String? = null,
+        ): WikiFragment =
             WikiFragment().apply {
                 arguments = Bundle().apply {
                     putInt(FragmentArgs.WIKI_ID, wikiId)
                     putString(FragmentArgs.MODULE_NAME, wikiName)
+                    putString(FragmentArgs.MODULE_URL, moduleUrl)
                 }
             }
     }
@@ -70,6 +79,7 @@ class WikiFragment : Fragment(R.layout.fragment_wiki) {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         wikiName = arguments?.getString(FragmentArgs.MODULE_NAME) ?: ""
+        moduleUrl = arguments?.getString(FragmentArgs.MODULE_URL)
     }
 
     /**
@@ -99,6 +109,7 @@ class WikiFragment : Fragment(R.layout.fragment_wiki) {
         binding.toolbarWiki.setNavigationOnClickListener {
             parentFragmentManager.popBackStack()
         }
+        binding.toolbarWiki.setupModuleMoodleMenu(moduleUrl, wikiName)
     }
 
     /**
@@ -183,7 +194,7 @@ class WikiFragment : Fragment(R.layout.fragment_wiki) {
         parentFragmentManager.commit {
             replace(
                 R.id.detail_container,
-                WikiPageFragment.newInstance(pageId, title = ""),
+                WikiPageFragment.newInstance(pageId, title = "", moduleUrl = moduleUrl),
             )
             addToBackStack(null)
         }
@@ -198,7 +209,7 @@ class WikiFragment : Fragment(R.layout.fragment_wiki) {
         parentFragmentManager.commit {
             replace(
                 R.id.detail_container,
-                WikiPageFragment.newInstance(page.id, page.title),
+                WikiPageFragment.newInstance(page.id, page.title, moduleUrl),
             )
             addToBackStack(null)
         }

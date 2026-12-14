@@ -13,10 +13,14 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import onion.gh0st.iMoodle.R
 import onion.gh0st.iMoodle.databinding.FragmentDiscussionBinding
+import onion.gh0st.iMoodle.domain.model.forum.ForumPost
 import onion.gh0st.iMoodle.ui.common.FragmentArgs
+import onion.gh0st.iMoodle.ui.common.HtmlUtils
 import onion.gh0st.iMoodle.ui.common.applySystemBarsInsets
 import onion.gh0st.iMoodle.ui.common.showToast
 import onion.gh0st.iMoodle.ui.forum.ForumPostDialog
+import onion.gh0st.iMoodle.ui.web.setupModuleMoodleMenu
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 /**
  * Pantalla con los posts de una discusión de foro.
@@ -44,6 +48,9 @@ class DiscussionFragment : Fragment(R.layout.fragment_discussion) {
     /** Título de la discusión, recibido como argumento. */
     private var discussionName: String = ""
 
+    /** URL del foro en Moodle, para «Abrir en Moodle». */
+    private var moduleUrl: String? = null
+
     /** ViewModel de la pantalla. */
     private val viewModel: DiscussionViewModel by viewModels()
 
@@ -54,13 +61,25 @@ class DiscussionFragment : Fragment(R.layout.fragment_discussion) {
          *
          * @param discussionId ID de la discusión.
          * @param discussionName Título visible de la discusión.
+         * @param forumId ID del foro al que pertenece.
+         * @param isSubscribed Estado de suscripción inicial.
+         * @param moduleUrl URL del foro en Moodle, si se conoce.
          * @return El Fragment listo para añadir al `FragmentManager`.
          */
-        fun newInstance(discussionId: Int, discussionName: String): DiscussionFragment =
+        fun newInstance(
+            discussionId: Int,
+            discussionName: String,
+            forumId: Int = 0,
+            isSubscribed: Boolean = false,
+            moduleUrl: String? = null,
+        ): DiscussionFragment =
             DiscussionFragment().apply {
                 arguments = Bundle().apply {
                     putInt(FragmentArgs.DISCUSSION_ID, discussionId)
                     putString(FragmentArgs.DISCUSSION_NAME, discussionName)
+                    putInt(FragmentArgs.FORUM_ID, forumId)
+                    putBoolean(FragmentArgs.DISCUSSION_SUBSCRIBED, isSubscribed)
+                    putString(FragmentArgs.MODULE_URL, moduleUrl)
                 }
             }
     }
@@ -73,6 +92,7 @@ class DiscussionFragment : Fragment(R.layout.fragment_discussion) {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         discussionName = arguments?.getString(FragmentArgs.DISCUSSION_NAME) ?: ""
+        moduleUrl = arguments?.getString(FragmentArgs.MODULE_URL)
     }
 
     /**
@@ -83,7 +103,10 @@ class DiscussionFragment : Fragment(R.layout.fragment_discussion) {
         setupToolbar(binding)
         binding.appBarDiscussion.applySystemBarsInsets()
         setupFab(binding)
-        val adapter = DiscussionAdapter()
+        val adapter = DiscussionAdapter(
+            onEdit = { post -> showEditDialog(post) },
+            onDelete = { post -> confirmDelete(post) },
+        )
         setupRecyclerView(binding, adapter)
         observeUi(binding, adapter)
     }
@@ -95,6 +118,17 @@ class DiscussionFragment : Fragment(R.layout.fragment_discussion) {
         binding.toolbarDiscussion.title = discussionName
         binding.toolbarDiscussion.setNavigationOnClickListener {
             parentFragmentManager.popBackStack()
+        }
+        binding.toolbarDiscussion.setupModuleMoodleMenu(
+            moduleUrl = moduleUrl,
+            moduleName = discussionName,
+            menuRes = R.menu.menu_discussion,
+        ) { menuItem ->
+            if (menuItem.itemId != R.id.action_discussion_subscription) {
+                return@setupModuleMoodleMenu false
+            }
+            viewModel.toggleSubscription()
+            true
         }
     }
 
@@ -152,7 +186,13 @@ class DiscussionFragment : Fragment(R.layout.fragment_discussion) {
             adapter.submitList(state.posts)
             binding.swipeRefreshDiscussion.isRefreshing = state.isLoading
             binding.fabReply.isVisible = state.posts.isNotEmpty()
-            binding.fabReply.isEnabled = !state.isPosting
+            binding.fabReply.isEnabled = !state.isPosting && !state.isUpdating
+            val subscriptionItem = binding.toolbarDiscussion.menu
+                .findItem(R.id.action_discussion_subscription)
+            subscriptionItem?.title = getString(
+                if (state.isSubscribed) R.string.forum_unsubscribe else R.string.forum_subscribe,
+            )
+            subscriptionItem?.isEnabled = !state.isUpdating
         }
     }
 
@@ -164,8 +204,42 @@ class DiscussionFragment : Fragment(R.layout.fragment_discussion) {
             when (event) {
                 is DiscussionUiEvent.ShowError -> showToast(event.messageResId, event.arg)
                 DiscussionUiEvent.ReplyPosted -> showToast(R.string.toast_forum_posted)
+                DiscussionUiEvent.PostUpdated -> showToast(R.string.toast_forum_updated)
+                DiscussionUiEvent.PostDeleted -> showToast(R.string.toast_forum_deleted)
+                is DiscussionUiEvent.SubscriptionChanged -> showToast(
+                    if (event.subscribed) R.string.toast_forum_subscribed
+                    else R.string.toast_forum_unsubscribed,
+                )
             }
         }
     }
 
+    /**
+     * Abre el diálogo de edición con el contenido actual del post.
+     *
+     * @param post Post que se va a editar.
+     */
+    private fun showEditDialog(post: ForumPost) {
+        ForumPostDialog.show(
+            context = requireContext(),
+            titleRes = R.string.forum_edit_post,
+            showSubject = true,
+            initialSubject = post.subject,
+            initialMessage = HtmlUtils.stripHtmlPreservingLines(post.message),
+        ) { subject, message -> viewModel.updatePost(post.id, subject, message) }
+    }
+
+    /**
+     * Pide confirmación antes de borrar un post.
+     *
+     * @param post Post que se va a borrar.
+     */
+    private fun confirmDelete(post: ForumPost) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.forum_delete_post)
+            .setMessage(R.string.forum_delete_post_confirm)
+            .setPositiveButton(R.string.action_delete) { _, _ -> viewModel.deletePost(post.id) }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
 }

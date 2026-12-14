@@ -9,6 +9,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import onion.gh0st.iMoodle.data.local.AppDatabase
 import onion.gh0st.iMoodle.data.local.AppLocalDataCleaner
+import onion.gh0st.iMoodle.data.local.BackgroundSyncStateStore
 import onion.gh0st.iMoodle.data.local.LocalDataCleaner
 import onion.gh0st.iMoodle.data.local.Migrations
 import onion.gh0st.iMoodle.data.local.RoomLocalDataCleaner
@@ -17,6 +18,9 @@ import onion.gh0st.iMoodle.data.local.TransactionRunner
 import onion.gh0st.iMoodle.data.local.dao.AssignmentDao
 import onion.gh0st.iMoodle.data.local.dao.CalendarDao
 import onion.gh0st.iMoodle.data.local.dao.CourseDao
+import onion.gh0st.iMoodle.data.local.dao.OfflineCacheDao
+import onion.gh0st.iMoodle.data.pasen.PasenAttendanceCache
+import onion.gh0st.iMoodle.data.pasen.PasenEvaluableActsCache
 import onion.gh0st.iMoodle.data.pasen.PasenGradeCache
 import onion.gh0st.iMoodle.data.schedule.ScheduleCache
 import onion.gh0st.iMoodle.data.session.UserProfileCache
@@ -140,6 +144,17 @@ object DatabaseModule {
     fun provideCalendarDao(database: AppDatabase): CalendarDao = database.calendarDao()
 
     /**
+     * Provee el DAO de la caché offline genérica.
+     *
+     * @param database Base de datos.
+     * @return El DAO listo para consultar y modificar la tabla
+     *   `offline_cache`.
+     */
+    @Provides
+    fun provideOfflineCacheDao(database: AppDatabase): OfflineCacheDao =
+        database.offlineCacheDao()
+
+    /**
      * Provee el ejecutor de transacciones.
      *
      * ## Qué es un `TransactionRunner`
@@ -181,8 +196,11 @@ object DatabaseModule {
      *
      * @param database Base de datos que se va a limpiar.
      * @param scheduleCache Caché del horario, que también se vacía.
+     * @param pasenGradeCache Caché de calificaciones, que también se vacía.
+     * @param pasenAttendanceCache Caché de faltas, que también se vacía.
+     * @param pasenEvaluableActsCache Caché de actividades evaluables, que también se vacía.
      * @param userProfileCache Caché del perfil, que también se vacía.
-     * @return Un limpiador que vacía Room y las cachés de horario y perfil.
+     * @return Un limpiador que vacía Room y las cachés de horario, notas, faltas, actividades evaluables y perfil.
      */
     @Provides
     @Singleton
@@ -190,11 +208,17 @@ object DatabaseModule {
         database: AppDatabase,
         scheduleCache: ScheduleCache,
         pasenGradeCache: PasenGradeCache,
+        pasenAttendanceCache: PasenAttendanceCache,
+        pasenEvaluableActsCache: PasenEvaluableActsCache,
         userProfileCache: UserProfileCache,
+        backgroundSyncStateStore: BackgroundSyncStateStore,
     ): LocalDataCleaner = AppLocalDataCleaner(
         databaseCleaner = RoomLocalDataCleaner(database),
         scheduleCache = scheduleCache,
         pasenGradeCache = pasenGradeCache,
+        pasenAttendanceCache = pasenAttendanceCache,
+        pasenEvaluableActsCache = pasenEvaluableActsCache,
         userProfileCache = userProfileCache,
+        backgroundSyncStateStore = backgroundSyncStateStore,
     )
 }

@@ -15,6 +15,7 @@ import onion.gh0st.iMoodle.databinding.FragmentPageBinding
 import onion.gh0st.iMoodle.ui.common.FragmentArgs
 import onion.gh0st.iMoodle.ui.common.HtmlUtils
 import onion.gh0st.iMoodle.ui.web.WebLinks
+import onion.gh0st.iMoodle.ui.web.setupModuleMoodleMenu
 import onion.gh0st.iMoodle.ui.common.applySystemBarsInsets
 import onion.gh0st.iMoodle.ui.common.showToast
 
@@ -30,13 +31,21 @@ class PageFragment : Fragment(R.layout.fragment_page) {
 
     private val viewModel: PageViewModel by viewModels()
 
+    private var moduleUrl: String? = null
+
     companion object {
-        fun newInstance(courseId: Int, instanceId: Int, moduleName: String): PageFragment =
+        fun newInstance(
+            courseId: Int,
+            instanceId: Int,
+            moduleName: String,
+            moduleUrl: String? = null,
+        ): PageFragment =
             PageFragment().apply {
                 arguments = Bundle().apply {
                     putInt(FragmentArgs.COURSE_ID, courseId)
                     putInt(FragmentArgs.MODULE_INSTANCE_ID, instanceId)
                     putString(FragmentArgs.MODULE_NAME, moduleName)
+                    putString(FragmentArgs.MODULE_URL, moduleUrl)
                 }
             }
     }
@@ -44,6 +53,7 @@ class PageFragment : Fragment(R.layout.fragment_page) {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         moduleName = arguments?.getString(FragmentArgs.MODULE_NAME).orEmpty()
+        moduleUrl = arguments?.getString(FragmentArgs.MODULE_URL)
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -57,6 +67,7 @@ class PageFragment : Fragment(R.layout.fragment_page) {
     private fun setupToolbar(binding: FragmentPageBinding) {
         binding.toolbarPage.title = moduleName.ifBlank { getString(R.string.title_page) }
         binding.toolbarPage.setNavigationOnClickListener { parentFragmentManager.popBackStack() }
+        binding.toolbarPage.setupModuleMoodleMenu(moduleUrl, moduleName)
     }
 
     private fun observeUi(binding: FragmentPageBinding) {

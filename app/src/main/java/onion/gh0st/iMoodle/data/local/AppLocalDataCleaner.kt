@@ -2,13 +2,16 @@ package onion.gh0st.iMoodle.data.local
 
 import onion.gh0st.iMoodle.core.Logging
 import onion.gh0st.iMoodle.core.runCatchingCancellable
+import onion.gh0st.iMoodle.data.pasen.PasenAttendanceCache
+import onion.gh0st.iMoodle.data.pasen.PasenEvaluableActsCache
 import onion.gh0st.iMoodle.data.pasen.PasenGradeCache
 import onion.gh0st.iMoodle.data.schedule.ScheduleCache
 import onion.gh0st.iMoodle.data.session.UserProfileCache
 
 /**
  * Limpiador que borra **todos** los datos locales del usuario al cerrar
- * sesión: la base de datos Room y las cachés de horario y perfil.
+ * sesión: la base de datos Room y las cachés de horario, calificaciones,
+ * faltas y perfil.
  *
  * ## Qué problema resuelve
  *
@@ -35,13 +38,20 @@ import onion.gh0st.iMoodle.data.session.UserProfileCache
  * @param databaseCleaner Limpiador de la base de datos (normalmente [RoomLocalDataCleaner]).
  * @param scheduleCache Caché del horario de iPasen.
  * @param pasenGradeCache Caché de las calificaciones de iPasen.
+ * @param pasenAttendanceCache Caché de las faltas de iPasen.
+ * @param pasenEvaluableActsCache Caché de las actividades evaluables de iPasen.
  * @param userProfileCache Caché del perfil ampliado del alumno.
+ * @param backgroundSyncStateStore Estado de la sincronización en
+ *   segundo plano, o `null` si no se quiere limpiar (tests).
  */
 class AppLocalDataCleaner(
     private val databaseCleaner: LocalDataCleaner,
     private val scheduleCache: ScheduleCache,
     private val pasenGradeCache: PasenGradeCache,
+    private val pasenAttendanceCache: PasenAttendanceCache,
+    private val pasenEvaluableActsCache: PasenEvaluableActsCache,
     private val userProfileCache: UserProfileCache,
+    private val backgroundSyncStateStore: BackgroundSyncStateStore? = null,
 ) : LocalDataCleaner {
 
     /**
@@ -65,8 +75,14 @@ class AppLocalDataCleaner(
             .onFailure { failure -> recordFailure("scheduleCache", failure) }
         runCatchingCancellable { pasenGradeCache.clearAll() }
             .onFailure { failure -> recordFailure("pasenGradeCache", failure) }
+        runCatchingCancellable { pasenAttendanceCache.clearAll() }
+            .onFailure { failure -> recordFailure("pasenAttendanceCache", failure) }
+        runCatchingCancellable { pasenEvaluableActsCache.clearAll() }
+            .onFailure { failure -> recordFailure("pasenEvaluableActsCache", failure) }
         runCatchingCancellable { userProfileCache.clearAll() }
             .onFailure { failure -> recordFailure("userProfileCache", failure) }
+        runCatchingCancellable { backgroundSyncStateStore?.clear() }
+            .onFailure { failure -> recordFailure("backgroundSyncStateStore", failure) }
 
         firstFailure?.let { failure -> throw failure }
     }

@@ -3,6 +3,8 @@ package onion.gh0st.iMoodle.ui.forum.discussion
 
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import android.widget.TextView
+import androidx.core.view.isVisible
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
@@ -45,7 +47,10 @@ import java.util.Locale
  * Moodle no la envía), se muestra un texto de fallback
  * (`R.string.label_unknown_date`). Es una mejora de robustez.
  */
-class DiscussionAdapter : ListAdapter<ForumPost, DiscussionAdapter.VH>(DIFF) {
+class DiscussionAdapter(
+    private val onEdit: (ForumPost) -> Unit = {},
+    private val onDelete: (ForumPost) -> Unit = {},
+) : ListAdapter<ForumPost, DiscussionAdapter.VH>(DIFF) {
 
     /**
      * Formateador de fecha, cacheado.
@@ -78,8 +83,46 @@ class DiscussionAdapter : ListAdapter<ForumPost, DiscussionAdapter.VH>(DIFF) {
         fun bind(post: ForumPost) = with(binding) {
             txtPostAuthor.text = post.author
             txtPostDate.text = formatDate(post.created)
-            txtPostContent.text = HtmlUtils.renderHtml(post.message)
+            txtPostUnread.isVisible = post.isUnread
+            txtPostContent.text = if (post.isDeleted) {
+                root.context.getString(R.string.forum_post_deleted)
+            } else {
+                HtmlUtils.renderHtml(post.message)
+            }
             txtPostContent.movementMethod = WebLinks.movementMethod
+
+            layoutPostAttachments.isVisible = post.attachments.isNotEmpty()
+            groupPostAttachments.removeAllViews()
+            post.attachments.forEach { attachment ->
+                groupPostAttachments.addView(
+                    TextView(root.context).apply {
+                        text = root.context.getString(
+                            R.string.forum_attachment_item,
+                            attachment.fileName,
+                        )
+                        setTextColor(
+                            androidx.core.content.ContextCompat.getColor(
+                                root.context,
+                                R.color.texto_principal,
+                            ),
+                        )
+                        setPadding(0, 8, 0, 8)
+                        setOnClickListener {
+                            WebLinks.open(
+                                root.context,
+                                attachment.fileUrl,
+                                attachment.fileName,
+                            )
+                        }
+                    },
+                )
+            }
+
+            btnPostEdit.isVisible = post.canEdit
+            btnPostDelete.isVisible = post.canDelete
+            layoutPostActions.isVisible = post.canEdit || post.canDelete
+            btnPostEdit.setOnClickListener { onEdit(post) }
+            btnPostDelete.setOnClickListener { onDelete(post) }
         }
 
         /**

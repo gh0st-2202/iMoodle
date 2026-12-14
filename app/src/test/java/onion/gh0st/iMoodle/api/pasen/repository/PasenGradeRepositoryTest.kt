@@ -73,6 +73,45 @@ class PasenGradeRepositoryTest {
     }
 
     @Test
+    fun `parses the APK SubjectResponse fields score and observations`() = runTest {
+        credentialsStore.save(credentials)
+        coEvery { apiClient.login(credentials) } returns "token"
+        coEvery { apiClient.getSessionInfo("token") } returns Enrollment("123", "41000000", "Centro")
+        coEvery { apiClient.getNotasConvocatorias("token", "123") } returns
+            """
+            {
+              "success": true,
+              "data": [
+                {
+                  "course": "1ª Evaluación",
+                  "subjects": [
+                    {
+                      "code": 100,
+                      "color": "#FF0000",
+                      "subject": "Acceso a datos",
+                      "score": "9",
+                      "observations": [
+                        {"date": "01/12/2026", "detail": "Muy bien", "isTutor": false, "teacher": "García"}
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+            """.trimIndent()
+
+        val convocatorias = PasenGradeRepository(apiClient, credentialsStore, gradeCache).getGrades()
+
+        with(convocatorias.single().subjects.single()) {
+            assertEquals("Acceso a datos", name)
+            assertEquals("9", grade)
+            assertEquals("Muy bien", annotation)
+            assertTrue(fields.any { (key, value) -> key == "code" && value == "100" })
+            assertTrue(fields.any { (key, value) -> key == "color" && value == "#FF0000" })
+        }
+    }
+
+    @Test
     fun `returns an empty list when the response is not successful`() = runTest {
         credentialsStore.save(credentials)
         coEvery { apiClient.login(credentials) } returns "token"

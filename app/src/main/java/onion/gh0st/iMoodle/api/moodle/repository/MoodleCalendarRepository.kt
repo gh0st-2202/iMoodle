@@ -237,6 +237,7 @@ class MoodleCalendarRepository @Inject constructor(
             courseName = courseJson?.optString("fullname"),
             eventType = eventJson.optString("modulename", "event"),
             instanceId = eventJson.optInt("instance", 0).takeIf { it > 0 },
+            url = eventJson.optString("url", "").takeIf { it.isNotEmpty() },
         )
     }
 
@@ -264,6 +265,7 @@ class MoodleCalendarRepository @Inject constructor(
         courseName = courseName,
         eventType = eventType,
         instanceId = instanceId,
+        url = url,
     )
 
     /**
@@ -281,5 +283,6 @@ class MoodleCalendarRepository @Inject constructor(
         courseName = courseName,
         eventType = eventType,
         instanceId = instanceId,
+        url = url,
     )
 }

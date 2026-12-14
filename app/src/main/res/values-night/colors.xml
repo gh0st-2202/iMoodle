@@ -84,4 +84,24 @@
     <color name="palette_cian">#26C6DA</color>
     <color name="palette_cian_pressed">#00ACC1</color>
     <color name="palette_cian_soft">#006064</color>
+
+
+    <color name="modulo_icon_courses">#CAA5DA</color>
+    <color name="modulo_icon_messages">#FBB9A5</color>
+    <color name="modulo_icon_glossary">#BBD1AC</color>
+    <color name="modulo_icon_wiki">#C5B7B3</color>
+    <color name="modulo_icon_folder">#9AC9E5</color>
+    <color name="modulo_icon_web">#E7A3BD</color>
+    <color name="modulo_icon_file">#DFE1AA</color>
+    <color name="modulo_icon_quiz">#B5BDC1</color>
+    <color name="modulo_icon_scrom">#EBF1B0</color>
+    <color name="palette_verde">#2E7D32</color>
+
+    <color name="modulo_icon_coral">#EF9A9A</color>
+    <color name="modulo_icon_gold">#FFE082</color>
+    <color name="modulo_icon_emerald">#A5D6A7</color>
+    <color name="modulo_icon_cerceta">#80CBC4</color>
+    <color name="modulo_icon_cyan">#80DEEA</color>
+    <color name="modulo_icon_indigo">#9FA8DA</color>
+    <color name="modulo_icon_lavender">#B39DDB</color>
 </resources>

@@ -119,9 +119,9 @@
                     android:textSize="15sp"
                     tools:text="juan.perez@ejemplo.com" />
 
-                <!-- Selector de tema (compacto) -->
+                <!-- Mis datos académicos (compacto) -->
                 <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/card_theme"
+                    android:id="@+id/card_academic_data"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
@@ -141,31 +141,36 @@
                         android:orientation="horizontal"
                         android:padding="12dp">
 
-                        <com.google.android.material.card.MaterialCardView
-                            android:layout_width="28dp"
-                            android:layout_height="28dp"
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
                             android:layout_marginEnd="12dp"
-                            app:cardBackgroundColor="?attr/appAccent"
-                            app:cardCornerRadius="14dp"
-                            app:cardElevation="0dp" />
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_grade"
+                            app:tint="?attr/appAccent" />
 
-                        <TextView
+                        <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="@string/profile_theme"
-                            android:textColor="@color/texto_principal"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
+                            android:orientation="vertical">
 
-                        <TextView
-                            android:id="@+id/txt_profile_theme"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="8dp"
-                            android:textColor="?attr/appAccent"
-                            android:textSize="14sp"
-                            tools:text="Verde Junta" />
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/profile_academic_data_title"
+                                android:textColor="@color/texto_principal"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/profile_academic_data_summary"
+                                android:textColor="@color/texto_secundario"
+                                android:textSize="12sp" />
+                        </LinearLayout>
 
                         <ImageView
                             android:layout_width="20dp"
@@ -177,9 +182,9 @@
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- Bloqueo biométrico (compacto) -->
+                <!-- Opciones de la aplicación (compacto) -->
                 <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/card_biometric"
+                    android:id="@+id/card_app_options"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
@@ -199,29 +204,44 @@
                         android:orientation="horizontal"
                         android:padding="12dp">
 
-                        <TextView
+                        <ImageView
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:layout_marginEnd="12dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_settings"
+                            app:tint="?attr/appAccent" />
+
+                        <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="@string/profile_biometric_lock_title"
-                            android:textColor="@color/texto_principal"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
+                            android:orientation="vertical">
 
-                        <TextView
-                            android:id="@+id/txt_biometric_status"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="8dp"
-                            android:text="@string/profile_biometric_status_disabled"
-                            android:textColor="@color/texto_secundario"
-                            android:textSize="13sp" />
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/profile_app_options_title"
+                                android:textColor="@color/texto_principal"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
 
-                        <com.google.android.material.switchmaterial.SwitchMaterial
-                            android:id="@+id/switch_biometric_lock"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            app:useMaterialThemeColors="true" />
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="@string/profile_app_options_summary"
+                                android:textColor="@color/texto_secundario"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:contentDescription="@null"
+                            android:rotation="180"
+                            android:src="@drawable/ic_arrow_back"
+                            app:tint="@color/texto_hint" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 

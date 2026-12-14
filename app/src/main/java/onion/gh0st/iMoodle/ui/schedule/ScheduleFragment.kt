@@ -15,7 +15,10 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import onion.gh0st.iMoodle.R
 import onion.gh0st.iMoodle.databinding.FragmentScheduleBinding
+import onion.gh0st.iMoodle.ui.common.animatePageChange
 import onion.gh0st.iMoodle.ui.common.applySystemBarsInsets
+import onion.gh0st.iMoodle.ui.common.onHorizontalFling
+import onion.gh0st.iMoodle.ui.common.pageShift
 import onion.gh0st.iMoodle.ui.common.showToast
 
 /**
@@ -26,6 +29,9 @@ import onion.gh0st.iMoodle.ui.common.showToast
  * - **Chips de filtro por día** (Lunes, Martes, …).
  * - **Lista de franjas horarias** del día seleccionado, con color
  *   por asignatura, rango horario, asignatura y profesor.
+ * - **Deslizamiento horizontal**: hacia la izquierda avanza al siguiente
+ *   día con clases y hacia la derecha vuelve al anterior; en los extremos
+ *   el gesto se detiene.
  * - **Pull-to-refresh** para recargar.
  *
  * ## Cómo obtiene los datos
@@ -44,6 +50,12 @@ class ScheduleFragment : Fragment(R.layout.fragment_schedule) {
     private val viewModel: ScheduleViewModel by viewModels()
 
     /**
+     * Último día pintado, para calcular la dirección de la transición
+     * cuando cambia el día (deslizando o con los chips).
+     */
+    private var shownDay: String = ""
+
+    /**
      * Ciclo de vida de la vista.
      *
      * @param view Vista raíz.
@@ -52,6 +64,7 @@ class ScheduleFragment : Fragment(R.layout.fragment_schedule) {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val binding = FragmentScheduleBinding.bind(view)
         binding.appBarSchedule.applySystemBarsInsets()
+        shownDay = ""
 
         val adapter = ScheduleAdapter()
         setupRecyclerView(binding, adapter)
@@ -62,6 +75,9 @@ class ScheduleFragment : Fragment(R.layout.fragment_schedule) {
     /**
      * Configura el `RecyclerView` y el pull-to-refresh.
      *
+     * Se desactiva el animador de items: al cambiar de día, la transición
+     * la hace el contenedor completo (como una página), no cada fila.
+     *
      * @param binding Binding de la vista.
      * @param adapter Adapter ya construido.
      */
@@ -71,6 +87,16 @@ class ScheduleFragment : Fragment(R.layout.fragment_schedule) {
     ) {
         binding.rvSchedule.layoutManager = LinearLayoutManager(requireContext())
         binding.rvSchedule.adapter = adapter
+        binding.rvSchedule.itemAnimator = null
+        binding.rvSchedule.onHorizontalFling(
+            onSwipeLeft = viewModel::showNextDay,
+            onSwipeRight = viewModel::showPreviousDay,
+        )
+        binding.scheduleContent.onHorizontalFling(
+            onSwipeLeft = viewModel::showNextDay,
+            onSwipeRight = viewModel::showPreviousDay,
+            consumeTouches = true,
+        )
         binding.swipeRefreshSchedule.setOnRefreshListener { viewModel.refresh() }
     }
 
@@ -92,6 +118,10 @@ class ScheduleFragment : Fragment(R.layout.fragment_schedule) {
     /**
      * Refleja el estado del ViewModel en la UI.
      *
+     * Los chips se reconstruyen cuando cambian los días disponibles o el
+     * día seleccionado, para que el chip marcado siga al contenido cuando
+     * el día cambia deslizando.
+     *
      * @param binding Binding de la vista.
      * @param adapter Adapter al que enviar la lista.
      */
@@ -105,10 +135,18 @@ class ScheduleFragment : Fragment(R.layout.fragment_schedule) {
             binding.emptyStateSchedule.isVisible = !state.isLoading && state.items.isEmpty()
             binding.rvSchedule.isVisible = state.items.isNotEmpty()
 
-            if (binding.chipGroupDays.tag != state.days) {
-                binding.chipGroupDays.tag = state.days
+            val daySelection = state.days to state.selectedDay
+            if (binding.chipGroupDays.tag != daySelection) {
+                binding.chipGroupDays.tag = daySelection
                 populateChips(binding.chipGroupDays, state.days, state.selectedDay)
             }
+
+            if (shownDay.isNotEmpty() && shownDay != state.selectedDay) {
+                val fromIndex = state.days.indexOf(shownDay)
+                val toIndex = state.days.indexOf(state.selectedDay)
+                binding.scheduleContent.animatePageChange(pageShift(fromIndex, toIndex))
+            }
+            shownDay = state.selectedDay
         }
     }
 

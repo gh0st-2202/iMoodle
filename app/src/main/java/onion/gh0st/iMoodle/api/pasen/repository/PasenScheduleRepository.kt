@@ -125,9 +125,11 @@ class PasenScheduleRepository @Inject constructor(
     /**
      * Descarga el horario desde iPasen con un login nuevo.
      *
-     * El token de iPasen dura unos 30 minutos y no se puede refrescar,
-     * así que cada descarga empieza con un login completo: login →
-     * matrícula → horario → parseo.
+     * Cada descarga empieza con un login completo (login → matrícula →
+     * horario → parseo). El cliente conserva el token y acepta la
+     * renovación que iPasen envía en la cabecera `token-renew`, pero
+     * este repositorio no mantiene sesión entre llamadas: prefiere
+     * partir siempre de las credenciales guardadas.
      *
      * @param credentials Credenciales de la Junta guardadas.
      * @return El horario ya interpretado.

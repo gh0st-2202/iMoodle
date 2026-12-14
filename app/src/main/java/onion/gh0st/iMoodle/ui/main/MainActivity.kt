@@ -37,22 +37,24 @@ import onion.gh0st.iMoodle.ui.assignments.AssignmentDetailFragment
 import onion.gh0st.iMoodle.ui.common.ThemedActivity
 import onion.gh0st.iMoodle.ui.common.showCustomToast
 import onion.gh0st.iMoodle.ui.login.LoginActivity
+import onion.gh0st.iMoodle.ui.profile.AppOptionsFragment
 import onion.gh0st.iMoodle.ui.update.UpdateDialogHelper
 import onion.gh0st.iMoodle.ui.update.UpdateEvent
 import onion.gh0st.iMoodle.ui.update.UpdateViewModel
 
 /**
- * Pantalla principal de la app: contiene las cinco secciones (Cursos,
- * Agenda, Horario, Calificaciones y Perfil) y aloja las pantallas de
- * detalle.
+ * Pantalla principal de la app: contiene las cuatro secciones (Cursos,
+ * Agenda, Horario y Perfil) y aloja las pantallas de detalle.
  *
  * ## Estructura
  *
- * - Un [ViewPager2] con las cinco secciones, entre las que se puede
- *   navegar **deslizando** (solo en vertical) o con la barra de
- *   navegación: inferior en vertical ([R.id.bottom_nav]) y lateral en
- *   horizontal ([R.id.navigation_rail]). Ambas son [NavigationBarView],
- *   así que se manejan con el mismo código.
+ * - Un [ViewPager2] con las cuatro secciones. El cambio de sección se
+ *   hace **solo** pulsando la barra de navegación: inferior en vertical
+ *   ([R.id.bottom_nav]) y lateral en horizontal
+ *   ([R.id.navigation_rail]). Ambas son [NavigationBarView], así que se
+ *   manejan con el mismo código. El pager no acepta gestos para no
+ *   robar los deslizamientos horizontales que algunas pantallas usan
+ *   para su propio contenido (por ejemplo, los días del Horario).
  * - Un contenedor de detalle ([R.id.detail_container]) que se superpone al
  *   pager cuando hay una pantalla de detalle abierta (curso, tarea, foro…),
  *   gestionado con el *back stack* del `FragmentManager`.
@@ -106,7 +108,6 @@ class MainActivity : ThemedActivity() {
         R.id.nav_courses,
         R.id.nav_calendar,
         R.id.nav_schedule,
-        R.id.nav_grades,
         R.id.nav_profile,
     )
 
@@ -182,6 +183,7 @@ class MainActivity : ThemedActivity() {
         setupPager()
         setupNavigation(savedInstanceState)
         updateDetailState()
+        openAppOptionsIfRequested()
 
         observeSessionEvents()
         requestNotificationPermissionIfNeeded(savedInstanceState)
@@ -264,12 +266,17 @@ class MainActivity : ThemedActivity() {
     }
 
     /**
-     * Configura el [ViewPager2]: adaptador, deslizamiento (desactivado en
-     * horizontal) y sincronización de la pestaña seleccionada con la página.
+     * Configura el [ViewPager2]: adaptador, deslizamiento desactivado y
+     * sincronización de la pestaña seleccionada con la página.
+     *
+     * Desactivar los gestos es deliberado: las pestañas se cambian solo
+     * pulsando la barra de navegación, y así los deslizamientos laterales
+     * quedan libres para el contenido de cada pantalla (por ejemplo, para
+     * cambiar de día en el Horario).
      */
     private fun setupPager() {
         viewPager.adapter = MainPagerAdapter(this)
-        viewPager.isUserInputEnabled = !isLandscape()
+        viewPager.isUserInputEnabled = false
         viewPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) {
                 super.onPageSelected(position)
@@ -328,13 +335,49 @@ class MainActivity : ThemedActivity() {
         }
 
         if (savedInstanceState != null) {
-            viewPager.setCurrentItem(savedInstanceState.getInt(STATE_CURRENT_SECTION, 0), false)
+            viewPager.setCurrentItem(
+                sectionIndex(savedInstanceState.getInt(STATE_CURRENT_SECTION, 0)),
+                false,
+            )
         } else if (intent.hasExtra(STATE_CURRENT_SECTION)) {
-            viewPager.setCurrentItem(intent.getIntExtra(STATE_CURRENT_SECTION, 0), false)
+            viewPager.setCurrentItem(
+                sectionIndex(intent.getIntExtra(STATE_CURRENT_SECTION, 0)),
+                false,
+            )
             handleIntent(intent)
         } else {
             handleIntent(intent)
         }
+    }
+
+    /**
+     * Normaliza el índice de sección recibido de otra instancia.
+     *
+     * Al reducir la barra inferior de cinco a cuatro pestañas, una
+     * sección guardada con el índice antiguo (por ejemplo, Perfil en la
+     * posición 4) podría quedar fuera del rango del [ViewPager2]. El
+     * valor se recorta a la última pestaña válida para no dejar la
+     * pantalla en blanco tras un cambio de tema.
+     *
+     * @param section Índice guardado o recibido por `Intent`.
+     * @return Índice dentro de los límites del pager.
+     */
+    private fun sectionIndex(section: Int): Int =
+        section.coerceIn(0, sectionMenuIds.lastIndex)
+
+    /**
+     * Reabre Opciones de la aplicación tras recrear la Activity por un
+     * cambio de tema.
+     *
+     * El cambio de paleta se hace con `finish()` + `startActivity()`
+     * para evitar el parpadeo de la toolbar. La nueva instancia recibe
+     * [EXTRA_OPEN_APP_OPTIONS] y vuelve a colocar al usuario en la
+     * pantalla donde estaba, en lugar de dejarlo en Perfil.
+     */
+    private fun openAppOptionsIfRequested() {
+        if (!intent.getBooleanExtra(EXTRA_OPEN_APP_OPTIONS, false)) return
+        intent.removeExtra(EXTRA_OPEN_APP_OPTIONS)
+        openDetail(AppOptionsFragment())
     }
 
     /**
@@ -433,6 +476,10 @@ class MainActivity : ThemedActivity() {
         val instanceId = incomingIntent?.getIntExtra(DeepLinkExtras.INSTANCE_ID, 0) ?: 0
         if (courseId > 0 && instanceId > 0) {
             openDetail(AssignmentDetailFragment.newInstance(courseId, instanceId))
+            // Se consumen para que un cambio de tema (que reutiliza el
+            // intent para recrear la Activity) no vuelva a abrir la tarea.
+            incomingIntent?.removeExtra(DeepLinkExtras.COURSE_ID)
+            incomingIntent?.removeExtra(DeepLinkExtras.INSTANCE_ID)
         }
     }
 
@@ -632,6 +679,10 @@ class MainActivity : ThemedActivity() {
         resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     companion object {
+        /** Índice de la sección visible, para restaurarla al recrear la Activity. */
         const val STATE_CURRENT_SECTION = "STATE_CURRENT_SECTION"
+
+        /** Pide reabrir Opciones de la aplicación tras recrear la Activity. */
+        const val EXTRA_OPEN_APP_OPTIONS = "EXTRA_OPEN_APP_OPTIONS"
     }
 }

@@ -52,6 +52,16 @@ internal object NotificationContract {
     const val CHANNEL_ID = "task_reminders_channel"
 
     /**
+     * Canal de notificaciones de novedades.
+     *
+     * Agrupa los avisos de la sincronización en segundo plano: notas
+     * nuevas, respuestas en foros y mensajes privados sin leer. Se
+     * mantiene separado del canal de recordatorios para que el
+     * usuario pueda silenciar uno sin perder el otro.
+     */
+    const val UPDATES_CHANNEL_ID = "content_updates_channel"
+
+    /**
      * Tipo de evento del calendario que genera recordatorios.
      *
      * ## Por qué solo `assign`

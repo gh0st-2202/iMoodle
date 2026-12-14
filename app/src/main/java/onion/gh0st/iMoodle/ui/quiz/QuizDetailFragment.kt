@@ -26,6 +26,7 @@ import onion.gh0st.iMoodle.ui.common.applyAppButtonStyle
 import onion.gh0st.iMoodle.ui.common.applySystemBarsInsets
 import onion.gh0st.iMoodle.ui.common.showToast
 import onion.gh0st.iMoodle.ui.web.WebLinks
+import onion.gh0st.iMoodle.ui.web.setupModuleMoodleMenu
 
 /**
  * Pantalla de detalle de un cuestionario de Moodle.
@@ -109,6 +110,7 @@ class QuizDetailFragment : Fragment(R.layout.fragment_quiz_detail) {
         binding.toolbarQuizDetail.setNavigationOnClickListener {
             parentFragmentManager.popBackStack()
         }
+        binding.toolbarQuizDetail.setupModuleMoodleMenu(moduleUrl, quizName)
 
         val adapter = QuizAttemptAdapter { attempt -> openAttempt(attempt) }
         binding.rvQuizAttempts.layoutManager = LinearLayoutManager(requireContext())

@@ -17,8 +17,8 @@ import javax.inject.Singleton
  * Toma la `MoodleSession` que mantiene `DefaultSessionRepository` y la
  * traduce al modelo de dominio [WebSession]:
  *
- * - El host sale de la configuración de la API
- *   (`api.config.moodleHost`).
+ * - El host y la base del centro salen de la configuración de la API
+ *   (`api.config.moodleHost` y `api.config.moodleBase`).
  * - Las cookies salen del `CookieStore` de OkHttp y se convierten de
  *   `HttpCookie` a [WebCookie].
  *
@@ -51,6 +51,7 @@ class DefaultWebSessionRepository @Inject constructor(
         val moodleSession = moodleSessionProvider.currentSession() ?: return null
         return WebSession(
             moodleHost = moodleSession.api.config.moodleHost,
+            moodleBase = moodleSession.api.config.moodleBase,
             cookies = moodleSession.cookieManager.cookieStore.cookies
                 .map { cookie -> cookie.toWebCookie() },
         )

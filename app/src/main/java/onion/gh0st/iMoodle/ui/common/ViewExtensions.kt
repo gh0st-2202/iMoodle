@@ -1,21 +1,28 @@
 package onion.gh0st.iMoodle.ui.common
 
+import android.annotation.SuppressLint
 import android.content.res.ColorStateList
 import onion.gh0st.iMoodle.R
 import android.graphics.Color
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.content.ContextCompat
+import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 
 import android.content.Context
 import android.content.res.Resources
 import android.util.TypedValue
+import android.view.GestureDetector
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import androidx.annotation.StringRes
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
 import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
+import kotlin.math.abs
 
 /**
  * Hace que una vista (normalmente el `AppBarLayout` de una pantalla)
@@ -51,6 +58,51 @@ internal fun View.applySystemBarsInsets(applyBottomInset: Boolean = false) {
             if (applyBottomInset) systemBars.bottom else view.paddingBottom,
         )
         insets
+    }
+}
+
+/**
+ * Reserva el alto de la barra de estado en el relleno superior de la
+ * vista sin esperar a que Android despache los `WindowInsets`.
+ *
+ * ## Por qué hace falta
+ *
+ * Al recrear la Activity para cambiar de tema, esperar a los insets
+ * deja un fotograma con la toolbar pegada arriba: el clásico parpadeo.
+ * El recurso del sistema `status_bar_height` está disponible de
+ * inmediato, así que se lee y se aplica antes de que se dibuje la
+ * vista. Si el recurso no existe, el relleno se deja como estaba.
+ *
+ * Se usa junto a [applySystemBarsInsets], que corrige el valor cuando
+ * llegan los insets reales (por ejemplo, con un *display cutout*).
+ *
+ * ## Sobre `@SuppressLint`
+ *
+ * Lint avisa de que `status_bar_height` es un recurso interno
+ * (`InternalInsetResource`) y de que `getIdentifier` es lento
+ * (`DiscouragedApi`). Aquí es deliberado: solo se lee **una vez** al
+ * crear la vista y únicamente como valor de arranque. El valor
+ * definitivo lo pone [applySystemBarsInsets] con los insets reales, así
+ * que si el recurso cambiara de nombre o desapareciera, la vista
+ * seguiría corrigiéndose sola sin consecuencias.
+ *
+ * @receiver Vista a la que se aplica el relleno superior.
+ */
+@SuppressLint("DiscouragedApi", "InternalInsetResource")
+internal fun View.applyStatusBarTopInsetSynchronously() {
+    val statusBarHeight = try {
+        val resourceId = resources.getIdentifier("status_bar_height", "dimen", "android")
+        if (resourceId > 0) resources.getDimensionPixelSize(resourceId) else 0
+    } catch (e: Resources.NotFoundException) {
+        0
+    }
+    if (statusBarHeight > 0) {
+        setPadding(
+            paddingLeft,
+            statusBarHeight,
+            paddingRight,
+            paddingBottom,
+        )
     }
 }
 
@@ -155,6 +207,78 @@ internal fun Fragment.showToast(
 }
 
 /**
+ * Detecta deslizamientos horizontales rápidos sobre la vista sin
+ * bloquear el resto de gestos.
+ *
+ * ## Por qué no se usa un `ViewPager2` interno
+ *
+ * En el Horario basta con cambiar el día seleccionado y volver a pintar
+ * la lista; un pager añadiría páginas duplicadas y sincronización con
+ * los chips. Este detector solo escucha el gesto y deja que el
+ * `RecyclerView` siga haciendo su scroll vertical y sus pulsaciones con
+ * normalidad.
+ *
+ * ## Cuándo se dispara
+ *
+ * Solo cuando el gesto es claramente horizontal: la velocidad en X debe
+ * superar la velocidad mínima de *fling* y ser mayor que la velocidad en
+ * Y. Así un desplazamiento vertical (o diagonal) nunca cambia de
+ * pantalla por accidente.
+ *
+ * ## Sobre `ClickableViewAccessibility`
+ *
+ * Lint avisa de que un `OnTouchListener` debería llamar a
+ * `performClick()` al detectar un toque. Aquí no procede: el detector
+ * solo escucha el gesto y devuelve `false` para que la vista siga
+ * gestionando sus clics y su scroll con normalidad.
+ *
+ * @receiver Vista que recibe el gesto (normalmente un `RecyclerView`).
+ * @param onSwipeLeft Se invoca al deslizar el dedo hacia la izquierda
+ *   (para avanzar).
+ * @param onSwipeRight Se invoca al deslizar el dedo hacia la derecha
+ *   (para retroceder).
+ * @param consumeTouches Si `true`, la vista reclama el gesto (devuelve
+ *   `true` en el `OnTouchListener`). Es necesario en contenedores que no
+ *   son desplazables, como la vista que envuelve una lista vacía: si no
+ *   reclaman el `ACTION_DOWN`, el sistema no les envía los `MOVE`/`UP`
+ *   y el detector nunca ve el *fling*. En un `RecyclerView` debe quedar
+ *   en `false` para no romper su scroll ni sus pulsaciones.
+ */
+@SuppressLint("ClickableViewAccessibility")
+internal fun View.onHorizontalFling(
+    onSwipeLeft: () -> Unit,
+    onSwipeRight: () -> Unit,
+    consumeTouches: Boolean = false,
+) {
+    val minimumVelocity = ViewConfiguration.get(context).scaledMinimumFlingVelocity.toFloat()
+    val detector = GestureDetector(
+        context,
+        object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent): Boolean = true
+
+            override fun onFling(
+                e1: MotionEvent?,
+                e2: MotionEvent,
+                velocityX: Float,
+                velocityY: Float,
+            ): Boolean {
+                val isHorizontal = abs(velocityX) >= minimumVelocity && abs(velocityX) > abs(velocityY)
+                if (!isHorizontal) return false
+
+                if (velocityX < 0) onSwipeLeft() else onSwipeRight()
+                return true
+            }
+        },
+    )
+
+    setOnTouchListener { _, event ->
+        detector.onTouchEvent(event)
+        // En una lista, no consumir: la vista sigue con su scroll y sus clics.
+        consumeTouches
+    }
+}
+
+/**
  * Resuelve un atributo de color del tema actual a un color concreto.
  *
  * ## Por qué hace falta
@@ -187,6 +311,29 @@ fun Context.resolveColorAttr(attr: Int): Int {
     }
 }
 
+
+/**
+ * Pinta el icono de desbordamiento (⋮) de una toolbar con el acento de
+ * la app.
+ *
+ * ## Por qué hace falta
+ *
+ * La toolbar usa por defecto el icono de desbordamiento del tema, que
+ * sale gris. Para que el menú se identifique con la paleta activa se
+ * instala un `more_vert` propio y se tiñe con `?attr/appAccent`. Hay que
+ * llamarlo **después** de `inflateMenu`, cuando la toolbar ya tiene
+ * acciones que desbordar.
+ *
+ * @receiver Toolbar de la pantalla.
+ */
+fun MaterialToolbar.tintOverflowIcon() {
+    val color = context.resolveColorAttr(R.attr.appAccent)
+    val icon = AppCompatResources.getDrawable(context, R.drawable.ic_more_vert)
+        ?.mutate()
+        ?: return
+    if (color != 0) icon.setTint(color)
+    overflowIcon = icon
+}
 
 /**
  * Aplica el estilo de botón de la app (acento / deshabilitado) a un

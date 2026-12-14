@@ -33,6 +33,8 @@ data class DiscussionUiState(
     val isLoading: Boolean = true,
     val posts: List<ForumPost> = emptyList(),
     val isPosting: Boolean = false,
+    val isSubscribed: Boolean = false,
+    val isUpdating: Boolean = false,
 )
 
 /**
@@ -53,6 +55,19 @@ sealed interface DiscussionUiEvent {
 
     /** La respuesta se ha publicado correctamente. */
     data object ReplyPosted : DiscussionUiEvent
+
+    /** El post se ha editado correctamente. */
+    data object PostUpdated : DiscussionUiEvent
+
+    /** El post se ha borrado correctamente. */
+    data object PostDeleted : DiscussionUiEvent
+
+    /**
+     * La suscripción ha cambiado.
+     *
+     * @property subscribed Nuevo estado.
+     */
+    data class SubscriptionChanged(val subscribed: Boolean) : DiscussionUiEvent
 }
 
 /**
@@ -90,8 +105,17 @@ class DiscussionViewModel @Inject constructor(
     /** ID de la discusión, extraído de los argumentos. */
     private val discussionId: Int = savedStateHandle.get<Int>(FragmentArgs.DISCUSSION_ID) ?: 0
 
+    /** ID del foro, necesario para cambiar la suscripción. */
+    private val forumId: Int = savedStateHandle.get<Int>(FragmentArgs.FORUM_ID) ?: 0
+
+    /** Estado de suscripción recibido desde la lista de discusiones. */
+    private val initialSubscribed: Boolean =
+        savedStateHandle.get<Boolean>(FragmentArgs.DISCUSSION_SUBSCRIBED) ?: false
+
     /** Estado interno de la pantalla. */
-    private val _state = MutableStateFlow(DiscussionUiState())
+    private val _state = MutableStateFlow(
+        DiscussionUiState(isSubscribed = initialSubscribed),
+    )
 
     /** Estado observable de la pantalla. */
     val state = _state.asStateFlow()
@@ -152,6 +176,95 @@ class DiscussionViewModel @Inject constructor(
     }
 
     /**
+     * Edita un post existente.
+     *
+     * @param postId ID del post.
+     * @param subject Nuevo asunto.
+     * @param message Nuevo cuerpo (texto plano; se convierte a HTML
+     *   antes de llamar al ViewModel).
+     */
+    fun updatePost(postId: Int, subject: String, message: String) {
+        if (subject.isBlank() || message.isBlank() || _state.value.isUpdating) return
+        viewModelScope.launch {
+            _state.update { currentState -> currentState.copy(isUpdating = true) }
+            runCatchingCancellable { manageForumPosts.updatePost(postId, subject, message) }
+                .onSuccess { updated ->
+                    _state.update { currentState -> currentState.copy(isUpdating = false) }
+                    if (updated) {
+                        _events.send(DiscussionUiEvent.PostUpdated)
+                        loadPosts()
+                    } else {
+                        _events.send(DiscussionUiEvent.ShowError(R.string.error_unexpected))
+                    }
+                }
+                .onFailure { exception ->
+                    Logging.logError(TAG, "updatePost(postId=$postId)", exception)
+                    _state.update { currentState -> currentState.copy(isUpdating = false) }
+                    _events.send(exception.toErrorEvent())
+                }
+        }
+    }
+
+    /**
+     * Borra un post existente.
+     *
+     * @param postId ID del post.
+     */
+    fun deletePost(postId: Int) {
+        if (_state.value.isUpdating) return
+        viewModelScope.launch {
+            _state.update { currentState -> currentState.copy(isUpdating = true) }
+            runCatchingCancellable { manageForumPosts.deletePost(postId) }
+                .onSuccess { deleted ->
+                    _state.update { currentState -> currentState.copy(isUpdating = false) }
+                    if (deleted) {
+                        _events.send(DiscussionUiEvent.PostDeleted)
+                        loadPosts()
+                    } else {
+                        _events.send(DiscussionUiEvent.ShowError(R.string.error_unexpected))
+                    }
+                }
+                .onFailure { exception ->
+                    Logging.logError(TAG, "deletePost(postId=$postId)", exception)
+                    _state.update { currentState -> currentState.copy(isUpdating = false) }
+                    _events.send(exception.toErrorEvent())
+                }
+        }
+    }
+
+    /**
+     * Suscribe o desuscribe al usuario de la discusión.
+     */
+    fun toggleSubscription() {
+        if (forumId == 0 || _state.value.isUpdating) return
+        val targetState = !_state.value.isSubscribed
+        viewModelScope.launch {
+            _state.update { currentState -> currentState.copy(isUpdating = true) }
+            runCatchingCancellable {
+                manageForumPosts.setSubscription(forumId, discussionId, targetState)
+            }
+                .onSuccess { changed ->
+                    _state.update { currentState ->
+                        currentState.copy(
+                            isUpdating = false,
+                            isSubscribed = if (changed) targetState else currentState.isSubscribed,
+                        )
+                    }
+                    if (changed) {
+                        _events.send(DiscussionUiEvent.SubscriptionChanged(targetState))
+                    } else {
+                        _events.send(DiscussionUiEvent.ShowError(R.string.error_unexpected))
+                    }
+                }
+                .onFailure { exception ->
+                    Logging.logError(TAG, "setSubscription(discussionId=$discussionId)", exception)
+                    _state.update { currentState -> currentState.copy(isUpdating = false) }
+                    _events.send(exception.toErrorEvent())
+                }
+        }
+    }
+
+    /**
      * Traduce un fallo en el mensaje que se enseña al usuario.
      *
      * @receiver Fallo ocurrido.
@@ -170,7 +283,10 @@ class DiscussionViewModel @Inject constructor(
     private fun loadPosts() = viewModelScope.launch {
         setLoading()
         runCatchingCancellable { getDiscussionPosts(discussionId) }
-            .onSuccess { loadedPosts -> onLoaded(loadedPosts) }
+            .onSuccess { loadedPosts ->
+                onLoaded(loadedPosts)
+                runCatchingCancellable { manageForumPosts.markDiscussionRead(discussionId) }
+            }
             .onFailure { exception ->
                 Logging.logError(
                     TAG,

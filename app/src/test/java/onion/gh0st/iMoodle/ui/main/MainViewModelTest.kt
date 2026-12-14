@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.runTest
 import onion.gh0st.iMoodle.MainDispatcherRule
 import onion.gh0st.iMoodle.domain.model.session.SessionEvent
 import onion.gh0st.iMoodle.domain.repository.notification.ScheduleResult
+import onion.gh0st.iMoodle.domain.repository.sync.BackgroundSyncScheduler
 import onion.gh0st.iMoodle.domain.repository.web.WebCookieRefresher
 import onion.gh0st.iMoodle.domain.usecase.session.ObserveSession
 import onion.gh0st.iMoodle.domain.usecase.session.ObserveSessionEvents
@@ -41,11 +42,18 @@ class MainViewModelTest {
     private val scheduler = FakeNotificationScheduler()
     private val sessionRepo = FakeSessionRepository(TestSessions.active())
 
+    /** Doble del programador de segundo plano. */
+    private val backgroundSyncScheduler = object : BackgroundSyncScheduler {
+        override fun schedule() = Unit
+        override fun cancel() = Unit
+    }
+
     private fun createViewModel() = MainViewModel(
         syncReminders = SyncReminders(calendarRepo, scheduler),
         webCookieRefresher = object : WebCookieRefresher {
             override suspend fun refresh(force: Boolean): Boolean = true
         },
+        backgroundSyncScheduler = backgroundSyncScheduler,
         observeSession = ObserveSession(sessionRepo),
         observeSessionEvents = ObserveSessionEvents(sessionRepo),
     )

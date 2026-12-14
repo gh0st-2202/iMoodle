@@ -17,6 +17,7 @@ import onion.gh0st.iMoodle.domain.usecase.assignment.SubmitAssignment
 import onion.gh0st.iMoodle.domain.usecase.file.DownloadCourseFile
 import onion.gh0st.iMoodle.domain.usecase.file.OpenCourseFileExternally
 import onion.gh0st.iMoodle.domain.usecase.session.ObserveSession
+import onion.gh0st.iMoodle.domain.usecase.web.GetWebSession
 import onion.gh0st.iMoodle.fakes.FakeAssignmentRepository
 import onion.gh0st.iMoodle.fakes.FakeAssignmentSubmissionRepository
 import onion.gh0st.iMoodle.fakes.FakeCourseFileCache
@@ -24,6 +25,7 @@ import onion.gh0st.iMoodle.fakes.FakeExternalFileOpener
 import onion.gh0st.iMoodle.fakes.FakeFileDownloader
 import onion.gh0st.iMoodle.fakes.FakeSessionRepository
 import onion.gh0st.iMoodle.fakes.FakeSubmissionCommentsRepository
+import onion.gh0st.iMoodle.fakes.FakeWebSessionRepository
 import onion.gh0st.iMoodle.fakes.TestSessions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -60,6 +62,7 @@ class AssignmentDetailViewModelTest {
     private val fileCache = FakeCourseFileCache()
     private val fileOpener = FakeExternalFileOpener()
     private val fileDownloader = FakeFileDownloader()
+    private val webSessionRepo = FakeWebSessionRepository()
 
     /**
      * Crea el ViewModel con los fakes de la prueba.
@@ -90,6 +93,7 @@ class AssignmentDetailViewModelTest {
                 observeSession = observeSession,
                 fileDownloader = fileDownloader,
             ),
+            getWebSession = GetWebSession(webSessionRepo),
         )
     }
 
@@ -176,7 +180,23 @@ class AssignmentDetailViewModelTest {
         assertEquals(42, submission?.assignmentId)
         assertEquals("hola", submission?.onlineText)
         assertEquals(listOf("content://a/b"), submission?.newFileUris)
+        assertTrue("La tarea exige pulsar Entregar", submission?.requiresSubmitButton == true)
         assertFalse(vm.state.value.isSubmitting)
+    }
+
+    @Test
+    fun `submission keeps tasks that submit on save from calling submit for grading`() = runTest {
+        fakeRepo.assignmentDetail = detail(id = 42, requiresSubmitButton = false)
+        val vm = createViewModel()
+
+        vm.events.test {
+            vm.submitAssignment(onlineText = "hola", fileUris = emptyList())
+
+            assertEquals(AssignmentDetailUiEvent.SubmissionSuccess, awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        assertFalse(submissionRepo.lastSubmission?.requiresSubmitButton == true)
     }
 
     @Test
@@ -292,18 +312,39 @@ class AssignmentDetailViewModelTest {
         assertEquals(file, fileDownloader.lastFile)
     }
 
+    @Test
+    fun `moodle assignment url uses the loaded cmId and the session base`() = runTest {
+        fakeRepo.assignmentDetail = detail(id = 42)
+        val vm = createViewModel()
+
+        assertEquals(
+            "https://moodle.example.com/centros/cordoba/mod/assign/view.php?id=142",
+            vm.moodleAssignmentUrl(),
+        )
+    }
+
+    @Test
+    fun `moodle assignment url is null without a web session`() = runTest {
+        fakeRepo.assignmentDetail = detail(id = 42)
+        webSessionRepo.session = null
+
+        assertNull(createViewModel().moodleAssignmentUrl())
+    }
+
     /**
      * Construye un detalle de tarea mínimo para los tests.
      *
      * @param id Identificador de la tarea.
      * @param submissionId Identificador de la entrega, o `null` si no hay.
      * @param plugins Plugins de entrega activados.
+     * @param requiresSubmitButton `true` si la tarea exige pulsar «Entregar».
      * @return El detalle de prueba.
      */
     private fun detail(
         id: Int,
         submissionId: Int? = null,
         plugins: Set<String> = emptySet(),
+        requiresSubmitButton: Boolean = true,
     ) = AssignmentDetail(
         id = id,
         courseId = 1,
@@ -320,6 +361,7 @@ class AssignmentDetailViewModelTest {
         submissionGraded = false,
         canSubmit = true,
         canEdit = true,
+        requiresSubmitButton = requiresSubmitButton,
         lastAttemptDate = null,
         submissionId = submissionId,
         files = emptyList(),

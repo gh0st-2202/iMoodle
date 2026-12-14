@@ -55,6 +55,30 @@ class WebUrlsTest {
     }
 
     @Test
+    fun `moodle course url is built from the center base`() {
+        assertEquals(
+            "https://moodle.example.com/centros/cordoba/course/view.php?id=7",
+            WebUrls.moodleCourseUrl("https://moodle.example.com/centros/cordoba", 7),
+        )
+        assertEquals(
+            "https://moodle.example.com/centros/cordoba/course/view.php?id=7",
+            WebUrls.moodleCourseUrl("https://moodle.example.com/centros/cordoba/", 7),
+        )
+    }
+
+    @Test
+    fun `moodle assignment url is built from the center base`() {
+        assertEquals(
+            "https://moodle.example.com/centros/cordoba/mod/assign/view.php?id=21",
+            WebUrls.moodleAssignmentUrl("https://moodle.example.com/centros/cordoba", 21),
+        )
+        assertEquals(
+            "https://moodle.example.com/centros/cordoba/mod/assign/view.php?id=21",
+            WebUrls.moodleAssignmentUrl("https://moodle.example.com/centros/cordoba/", 21),
+        )
+    }
+
+    @Test
     fun `urls without forcedownload are left untouched`() {
         val withoutParameter = "https://moodle/pluginfile.php/1/a.html?token=x"
         assertEquals(withoutParameter, WebUrls.toInlineDisplayUrl(withoutParameter))

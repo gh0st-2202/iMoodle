@@ -69,7 +69,14 @@ class MoodleQuizRepository @Inject constructor(
             val response = JSONObject(callRest("mod_quiz_get_quizzes_by_courses", params))
             val quizJson = response.optJSONArray("quizzes")
                 .objects()
-                .firstOrNull { it.optInt("coursemodule") == cmId }
+                // La agenda entrega el `instance` del módulo, no el ID
+                // del curso-módulo. Según la versión de Moodle, ese
+                // valor coincide con `coursemodule` o con `id`; se
+                // aceptan ambos para que un evento de la agenda abra
+                // siempre el cuestionario correcto.
+                .firstOrNull { quiz ->
+                    quiz.optInt("coursemodule") == cmId || quiz.optInt("id") == cmId
+                }
                 ?: throw QuizOperationException(
                     errorCode = ERROR_QUIZ_NOT_FOUND,
                     message = "El cuestionario no está disponible en este curso.",
