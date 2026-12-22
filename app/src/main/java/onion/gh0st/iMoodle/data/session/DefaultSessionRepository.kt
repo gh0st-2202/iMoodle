@@ -16,6 +16,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import onion.gh0st.iMoodle.domain.model.session.CasCredentials
 import onion.gh0st.iMoodle.domain.model.auth.AuthException
+import onion.gh0st.iMoodle.api.moodle.auth.CasCookieStore
 import onion.gh0st.iMoodle.api.moodle.auth.MoodleSessionFactory
 import onion.gh0st.iMoodle.api.moodle.auth.MoodleSessionProvider
 import onion.gh0st.iMoodle.api.moodle.auth.SessionApiProvider
@@ -23,6 +24,7 @@ import onion.gh0st.iMoodle.api.moodle.network.MoodleApiClient
 import onion.gh0st.iMoodle.api.moodle.network.MoodleSession
 import onion.gh0st.iMoodle.api.moodle.repository.MoodleUserRepository
 import onion.gh0st.iMoodle.api.moodle.repository.UserRepositoryFactory
+import onion.gh0st.iMoodle.api.pasen.network.PasenAuthSession
 import onion.gh0st.iMoodle.core.Logging
 import onion.gh0st.iMoodle.core.runCatchingCancellable
 import onion.gh0st.iMoodle.data.local.LocalDataCleaner
@@ -54,6 +56,8 @@ import kotlin.coroutines.CoroutineContext
  * - **`TokenStore`**: guarda la sesión en disco (cifrada).
  * - **`CredentialsStore`**: guarda las credenciales para el refresco
  *   silencioso.
+ * - **`CasCookieStore`**: guarda las cookies del CAS para refrescar el
+ *   token sin repetir el login completo (y sin avisos por correo).
  * - **`MoodleSessionFactory`**: reconstruye la sesión viva (cliente
  *   HTTP, cookies) a partir de los datos puros.
  * - **`NotificationScheduler`**: cancela las alarmas al hacer logout.
@@ -114,11 +118,13 @@ class DefaultSessionRepository @Inject constructor(
     private val sessionFactory: MoodleSessionFactory,
     private val notificationScheduler: NotificationScheduler,
     private val credentialsStore: CredentialsStore,
+    private val cookieStore: CasCookieStore,
     private val userRepositoryFactory: UserRepositoryFactory = UserRepositoryFactory {
         MoodleUserRepository(it, UserCache())
     },
     private val userCache: UserCache = UserCache(),
     private val localDataCleaner: LocalDataCleaner = LocalDataCleaner { },
+    private val pasenAuthSession: PasenAuthSession = PasenAuthSession(),
 ) : SessionRepository, SessionApiProvider, MoodleSessionProvider {
 
     /** Estado interno de la sesión "pura". */
@@ -473,8 +479,10 @@ class DefaultSessionRepository @Inject constructor(
             runStep("authLogout") { if (currentProvincia != null) authRepo.logout(currentProvincia) }
             runStep("tokenStore") { tokenStore.clearAll() }
             runStep("credentialsStore") { credentialsStore.clear() }
+            runStep("cookieStore") { cookieStore.clearAll() }
             runStep("alarms") { notificationScheduler.cancelAll() }
             runStep("localData") { localDataCleaner.clear() }
+            runStep("pasenAuthSession") { pasenAuthSession.clear() }
             runStep("userCache") { userCache.clear() }
 
             firstFailure?.let { failure -> throw failure }

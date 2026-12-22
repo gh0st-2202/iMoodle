@@ -18,8 +18,10 @@ import kotlinx.coroutines.launch
 import onion.gh0st.iMoodle.R
 import onion.gh0st.iMoodle.databinding.FragmentProfileBinding
 import onion.gh0st.iMoodle.domain.model.session.User
+import onion.gh0st.iMoodle.ui.common.PasenTwoFactorUi
 import onion.gh0st.iMoodle.ui.common.applyStatusBarTopInsetSynchronously
 import onion.gh0st.iMoodle.ui.common.applySystemBarsInsets
+import onion.gh0st.iMoodle.ui.common.showToast
 import onion.gh0st.iMoodle.ui.login.LoginActivity
 import java.io.File
 
@@ -55,6 +57,9 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
     /** ViewModel de la pantalla. */
     private val viewModel: ProfileViewModel by viewModels()
 
+    /** Diálogo de verificación en dos pasos de iPasen. */
+    private val twoFactorUi by lazy { PasenTwoFactorUi(this) }
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val binding = FragmentProfileBinding.bind(view)
         binding.appBarProfile.applyStatusBarTopInsetSynchronously()
@@ -62,6 +67,12 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
         binding.swipeRefreshProfile.setOnRefreshListener { viewModel.refresh() }
         observeUiState(binding)
         observeEvents()
+        twoFactorUi.bind(
+            challenge = viewModel.twoFactorChallenge,
+            isSubmitting = viewModel.isSubmittingTwoFactor,
+            onSubmit = viewModel::submitTwoFactor,
+            onCancel = viewModel::cancelTwoFactor,
+        )
         setupLogoutButton(binding)
         setupAcademicDataCard(binding)
         setupAppOptionsCard(binding)
@@ -228,6 +239,7 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
                 viewModel.events.collect { event ->
                     when (event) {
                         ProfileEvent.NavigateToLogin -> navigateToLogin()
+                        ProfileEvent.ShowTwoFactorError -> showToast(R.string.error_pasen_two_factor)
                     }
                 }
             }

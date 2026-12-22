@@ -46,6 +46,23 @@ object FakeHttp {
             .body(body.toResponseBody("application/json".toMediaType()))
             .build()
 
+    /**
+     * Construye una respuesta de redirección con cabecera `Location`.
+     *
+     * @param request Petición original.
+     * @param location URL de destino.
+     * @return La respuesta `302` lista.
+     */
+    fun redirect(request: Request, location: String): Response =
+        Response.Builder()
+            .request(request)
+            .protocol(Protocol.HTTP_1_1)
+            .code(302)
+            .message("Found")
+            .header("Location", location)
+            .body("".toResponseBody(null))
+            .build()
+
     /** Cuerpo con el que Moodle responde a un token caducado. */
     const val INVALID_TOKEN_JSON =
         """{"exception":"moodle_exception","errorcode":"invalidtoken","message":"Invalid token"}"""

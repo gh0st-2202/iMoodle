@@ -5,11 +5,10 @@ import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
-import io.mockk.coEvery
-import io.mockk.mockk
 import org.junit.Before
 import onion.gh0st.iMoodle.api.pasen.network.PasenApiClient
 import onion.gh0st.iMoodle.data.pasen.PasenGradeCache
+import onion.gh0st.iMoodle.domain.model.pasen.PasenTwoFactorRequiredException
 import onion.gh0st.iMoodle.domain.model.session.Enrollment
 import onion.gh0st.iMoodle.domain.model.session.JuntaCredentials
 import onion.gh0st.iMoodle.fakes.FakeCredentialsStore
@@ -106,9 +105,47 @@ class PasenGradeRepositoryTest {
             assertEquals("Acceso a datos", name)
             assertEquals("9", grade)
             assertEquals("Muy bien", annotation)
+            assertEquals("100", code)
+            assertEquals("#FF0000", color)
+            val observation = observations.single()
+            assertEquals("01/12/2026", observation.date)
+            assertEquals("Muy bien", observation.detail)
+            assertEquals("García", observation.teacher)
+            assertTrue(!observation.isTutor)
             assertTrue(fields.any { (key, value) -> key == "code" && value == "100" })
             assertTrue(fields.any { (key, value) -> key == "color" && value == "#FF0000" })
         }
+    }
+
+    @Test
+    fun `parses the evaluation observation tutor and final flag`() = runTest {
+        credentialsStore.save(credentials)
+        coEvery { apiClient.login(credentials) } returns "token"
+        coEvery { apiClient.getSessionInfo("token") } returns Enrollment("123", "41000000", "Centro")
+        coEvery { apiClient.getNotasConvocatorias("token", "123") } returns
+            """
+            {
+              "success": true,
+              "data": [
+                {
+                  "course": "Final 1ªFP",
+                  "isFinal": true,
+                  "isActive": true,
+                  "observations": "Buen trimestre",
+                  "tutor": {"name": "Ana López", "description": "Tutor/a"},
+                  "subjects": []
+                }
+              ]
+            }
+            """.trimIndent()
+
+        val convocatoria = PasenGradeRepository(apiClient, credentialsStore, gradeCache)
+            .getGrades().single()
+
+        assertTrue(convocatoria.isFinal)
+        assertEquals("Buen trimestre", convocatoria.observation)
+        assertEquals("Ana López", convocatoria.tutorName)
+        assertEquals("Tutor/a", convocatoria.tutorDescription)
     }
 
     @Test
@@ -173,5 +210,14 @@ class PasenGradeRepositoryTest {
               ]
             }
         """
+    }
+
+    @Test(expected = PasenTwoFactorRequiredException::class)
+    fun `propaga el reto de doble factor sin envolverlo`() = runTest {
+        credentialsStore.save(credentials)
+        coEvery { apiClient.login(credentials) } throws
+            PasenTwoFactorRequiredException(sendTo = "***678")
+
+        PasenGradeRepository(apiClient, credentialsStore, gradeCache).getGrades()
     }
 }

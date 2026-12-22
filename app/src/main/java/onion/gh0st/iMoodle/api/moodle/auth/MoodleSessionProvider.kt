@@ -27,7 +27,7 @@ import onion.gh0st.iMoodle.api.moodle.network.MoodleSession
  *
  * - `DefaultWebSessionRepository` (traduce la sesión a un modelo de
  *   dominio para el `WebView`).
- * - `CasCredentialsTokenRefresher` y otros componentes internos.
+ * - `SessionTokenRefresher` y otros componentes internos.
  *
  * Los ViewModels y los repositorios de dominio **no** la usan: para
  * hacer peticiones REST ya existe `SessionApiProvider`, que devuelve

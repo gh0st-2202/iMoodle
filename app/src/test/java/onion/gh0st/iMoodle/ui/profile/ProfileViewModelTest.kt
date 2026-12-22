@@ -1,5 +1,6 @@
 package onion.gh0st.iMoodle.ui.profile
 
+import onion.gh0st.iMoodle.domain.model.pasen.PasenTwoFactorRequiredException
 import app.cash.turbine.test
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -10,11 +11,14 @@ import onion.gh0st.iMoodle.domain.usecase.session.EnrichUserProfile
 import onion.gh0st.iMoodle.domain.usecase.session.GetCurrentUser
 import onion.gh0st.iMoodle.domain.usecase.session.Logout
 import onion.gh0st.iMoodle.domain.usecase.session.ObserveSession
+import onion.gh0st.iMoodle.domain.usecase.pasen.CompletePasenTwoFactor
 import onion.gh0st.iMoodle.domain.usecase.session.UpdateCurrentUser
 import onion.gh0st.iMoodle.fakes.FakeBiometricLockRepository
+import onion.gh0st.iMoodle.fakes.FakePasenTwoFactorRepository
 import onion.gh0st.iMoodle.fakes.FakeSessionRepository
 import onion.gh0st.iMoodle.fakes.FakeUserProfileRepository
 import onion.gh0st.iMoodle.fakes.TestSessions
+import onion.gh0st.iMoodle.ui.common.PasenTwoFactorController
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -32,6 +36,7 @@ class ProfileViewModelTest {
 
     private val testUser = TestSessions.user()
     private val profileRepo = FakeUserProfileRepository()
+    private val twoFactorRepo = FakePasenTwoFactorRepository()
 
     private fun createViewModel(sessionRepo: FakeSessionRepository): ProfileViewModel =
         ProfileViewModel(
@@ -40,6 +45,7 @@ class ProfileViewModelTest {
             enrichUserProfile = EnrichUserProfile(profileRepo),
             updateCurrentUser = UpdateCurrentUser(sessionRepo),
             performLogout = Logout(sessionRepo, FakeBiometricLockRepository()),
+            twoFactor = PasenTwoFactorController(CompletePasenTwoFactor(twoFactorRepo)),
         )
 
     @Test
@@ -303,6 +309,29 @@ class ProfileViewModelTest {
         val vm = createViewModel(sessionRepo)
         advanceUntilIdle()
 
+        assertFalse(vm.uiState.value.isRefreshing)
+    }
+
+    @Test
+    fun `el doble factor expone el reto y el código correcto repite el enriquecimiento`() = runTest {
+        val sessionRepo = FakeSessionRepository(
+            TestSessions.active(testUser, Provincia.CORDOBA),
+        )
+        profileRepo.error = PasenTwoFactorRequiredException(sendTo = "***678")
+
+        val vm = createViewModel(sessionRepo)
+        advanceUntilIdle()
+
+        assertEquals("***678", vm.twoFactorChallenge.value?.sendTo)
+
+        profileRepo.error = null
+        profileRepo.result = { user -> user.copy(centerName = "IES Test") }
+        vm.submitTwoFactor(code = "123456", trustDevice = true)
+        advanceUntilIdle()
+
+        assertNull(vm.twoFactorChallenge.value)
+        assertEquals("123456", twoFactorRepo.lastCode)
+        assertEquals("IES Test", vm.uiState.value.user?.centerName)
         assertFalse(vm.uiState.value.isRefreshing)
     }
 }

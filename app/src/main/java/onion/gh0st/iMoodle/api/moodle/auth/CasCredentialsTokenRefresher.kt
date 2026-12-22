@@ -4,6 +4,7 @@ import onion.gh0st.iMoodle.domain.model.auth.AuthException
 import kotlinx.coroutines.CancellationException
 import okhttp3.OkHttpClient
 import onion.gh0st.iMoodle.domain.model.session.CasCredentials
+import onion.gh0st.iMoodle.api.moodle.network.MoodleSession
 import onion.gh0st.iMoodle.api.moodle.network.TokenRefresher
 import onion.gh0st.iMoodle.domain.model.session.Provincia
 import onion.gh0st.iMoodle.domain.repository.session.CredentialsStore
@@ -14,57 +15,38 @@ import onion.gh0st.iMoodle.domain.repository.session.CredentialsStore
  *
  * ## Qué problema resuelve
  *
- * Los tokens de Moodle caducan al cabo de un tiempo (típicamente unos
- * 30 minutos). Cuando eso pasa, la app tiene dos opciones:
+ * Los tokens de Moodle caducan al cabo de un tiempo. Cuando eso pasa, la
+ * app tiene dos opciones:
  *
- * 1. **Molesta al usuario**: cerrar la sesión y mandarlo a la
- *    pantalla de login para que vuelva a escribir su contraseña.
- *    Esto es lo que hacen muchas apps, pero es una experiencia
- *    horrible: el usuario está viendo sus tareas y de repente lo
- *    echas.
+ * 1. **Molesta al usuario**: cerrar la sesión y mandarlo a la pantalla de
+ *    login para que vuelva a escribir su contraseña.
  * 2. **Refresca el token sin que el usuario se entere**: usar las
  *    credenciales guardadas para pedir un token nuevo de forma
- *    transparente. Esto es lo que hace esta clase.
+ *    transparente.
  *
- * ## Cómo funciona
+ * Esta clase implementa la segunda, como **último recurso**:
+ * [SessionTokenRefresher] intenta primero reutilizar las cookies del CAS
+ * y solo acude aquí cuando esas cookies ya no sirven.
  *
- * Cuando `MoodleApiClient` detecta que el token ha caducado, llama a
- * [refresh]. Esta clase entonces:
+ * ## Por qué es un último recurso
  *
- * 1. Recupera las credenciales cifradas del usuario desde
- *    [credentialsStore].
- * 2. Si no hay credenciales guardadas, devuelve `null` (no se puede
- *    refrescar; el llamador forzará el re-login).
- * 3. Si las hay, ejecuta un login completo CAS + Moodle con ellas,
- *    como si el usuario acabara de escribir su contraseña.
- * 4. Si el login va bien, devuelve el token nuevo.
- * 5. Si el login falla porque el CAS rechaza explícitamente las
- *    credenciales (`401`/`403`, `AuthException.LoginFailed`),
- *    **borra las credenciales guardadas** para no intentar el login
- *    en bucle y devuelve `null`.
- * 6. Si el login falla por un problema transitorio (timeout, sin
- *    conexión, error 5xx de la Junta, un `NoMoodleSession` que puede
- *    deberse a un fallo de Moodle), **no borra** las credenciales
- *    (no tienen la culpa) y **propaga la excepción**. La petición
- *    actual falla, pero la sesión se conserva y el usuario puede
- *    reintentar cuando recupere la conexión.
+ * Porque el login completo con usuario y contraseña crea una sesión
+ * nueva en Moodle. Moodle lo interpreta como un inicio de sesión del
+ * usuario y envía el aviso por correo. Por eso conviene agotar antes la
+ * vía de las cookies.
  *
- * ## Por qué guardamos la contraseña
+ * ## Manejo de errores
  *
- * Esta es la parte delicada: para poder refrescar el token sin
- * molestar al usuario, necesitamos su contraseña. La guardamos
- * cifrada con el Android Keystore (`EncryptedCredentialsStore`). Es
- * un compromiso consciente entre seguridad y usabilidad. Si te
- * preocupa, puedes no guardarla, pero entonces tendrás que pedir la
- * contraseña cada media hora.
+ * - Si no hay credenciales guardadas, devuelve `null`.
+ * - Si el CAS rechaza explícitamente las credenciales
+ *   (`401`/`403`, `AuthException.LoginFailed`), borra las credenciales y
+ *   devuelve `null` para no reintentar en bucle.
+ * - Si el fallo es transitorio (timeout, sin conexión, 5xx…), **no**
+ *   borra nada y propaga la excepción.
  *
  * @param provincia Provincia a la que pertenece la sesión actual.
- *   Determina a qué instancia de Moodle hay que pedir el token.
- * @param credentialsStore Almacén cifrado de credenciales de la
- *   Junta.
+ * @param credentialsStore Almacén cifrado de credenciales de la Junta.
  * @param httpClient Cliente HTTP base compartido por toda la app.
- *   Se clona internamente para el login, reutilizando el pool de
- *   conexiones.
  */
 class CasCredentialsTokenRefresher(
     private val provincia: Provincia,
@@ -73,51 +55,32 @@ class CasCredentialsTokenRefresher(
 ) : TokenRefresher {
 
     /**
-     * Intenta obtener un token nuevo de Moodle usando las
-     * credenciales guardadas del usuario.
+     * Obtiene un token nuevo usando las credenciales guardadas.
      *
-     * ## Cómo se ejecuta
-     *
-     * 1. Recupera las credenciales del almacén cifrado. Si no hay,
-     *    devuelve `null` inmediatamente (no hay nada que hacer).
-     * 2. Crea un `MoodleAuth` configurado para la provincia y le
-     *    pide que ejecute el login completo con esas credenciales.
-     * 3. Según el resultado:
-     *    - **Login OK**: devuelve el `wstoken` de la sesión
-     *      resultante.
-     *    - **Credenciales rechazadas** (`LoginFailed`, un `401`/`403`
-     *      del CAS): borra las credenciales guardadas y devuelve
-     *      `null`. Así no se reintenta un login que sabemos que va a
-     *      fallar indefinidamente.
-     *    - **Fallo transitorio** (timeout, sin conexión, error 5xx
-     *      de la Junta, `429`, página del CAS inesperada o
-     *      `NoMoodleSession`): lanza [AuthException] **sin** borrar
-     *      las credenciales. El problema es temporal y no debe
-     *      costar la sesión.
-     *    - **Cancelación** de la corrutina: se propaga la excepción
-     *      de cancelación.
-     *
-     * ## Qué ve el llamador
-     *
-     * `MoodleApiClient` interpreta el `null` como "no se puede
-     * refrescar" y cierra la sesión, forzando el re-login manual (la
-     * UI recibe un `SessionEvent.Expired`). Una excepción, en cambio,
-     * solo hace fallar la petición en curso.
-     *
-     * @return El token nuevo, o `null` si las credenciales faltan o
-     *   han sido rechazadas.
-     * @throws AuthException ante fallos transitorios de red o de
-     *   servidor.
+     * @return El token, o `null` si no hay credenciales o han sido
+     *   rechazadas.
+     * @throws AuthException ante fallos transitorios de red o servidor.
      */
-    override suspend fun refresh(): String? {
+    override suspend fun refresh(): String? = loginWithStoredCredentials()?.wstoken
+
+    /**
+     * Ejecuta el login completo y devuelve la sesión recién creada.
+     *
+     * Se expone además de [refresh] para que [SessionTokenRefresher] pueda
+     * copiar las cookies nuevas a la sesión viva y persistirlas. Así, tras
+     * un login de emergencia, los siguientes refrescos vuelven a usar
+     * cookies en lugar de repetir el login.
+     *
+     * @return La sesión nueva, o `null` si no hay credenciales o han sido
+     *   rechazadas.
+     * @throws AuthException ante fallos transitorios de red o servidor.
+     */
+    suspend fun loginWithStoredCredentials(): MoodleSession? {
         val credentials = credentialsStore.load() ?: return null
 
         return try {
             val moodleAuth = MoodleAuth.forProvincia(provincia, httpClient)
-            val moodleSession = moodleAuth.login(
-                CasCredentials(credentials.username, credentials.password),
-            )
-            moodleSession.wstoken
+            moodleAuth.login(CasCredentials(credentials.username, credentials.password))
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: AuthException.LoginFailed) {

@@ -68,6 +68,14 @@
     <string name="dialog_logout_message">¿Estás seguro de que quieres cerrar sesión?</string>
     <string name="dialog_file_action_title">Archivo</string>
     <string name="dialog_file_action_message">¿Qué quieres hacer con este archivo?\n\n%1$s</string>
+    <string name="pasen_two_factor_title">Verificación en dos pasos</string>
+    <string name="pasen_two_factor_message">iPasen ha enviado un código a %1$s. Escríbelo para continuar.</string>
+    <string name="pasen_two_factor_send_to_unknown">tu teléfono o correo</string>
+    <string name="pasen_two_factor_code_hint">Código de verificación</string>
+    <string name="pasen_two_factor_trust_device">Confiar en este dispositivo</string>
+    <string name="pasen_two_factor_submit">Continuar</string>
+    <string name="pasen_two_factor_code_required">Escribe el código</string>
+    <string name="error_pasen_two_factor">No se pudo completar la verificación. Comprueba el código.</string>
 
     <!-- Navegación Principal -->
     <string name="nav_courses">Cursos</string>
@@ -542,4 +550,12 @@
     <string name="module_icon_color_cyan">Cian</string>
     <string name="module_icon_color_indigo">Índigo</string>
     <string name="module_icon_color_lavender">Lavanda</string>
+
+    <!-- Calificaciones iPasen: réplica de la app oficial -->
+    <string name="pasen_observation_title">Observación</string>
+    <string name="pasen_observation_icon_description">La asignatura contiene observaciones</string>
+    <string name="pasen_grade_empty">-</string>
+    <string name="pasen_grade_empty_detail">···</string>
+    <string name="pasen_grade_detail_close">Cerrar</string>
+    <string name="pasen_observation_role_tutor">Tutor/a</string>
 </resources>

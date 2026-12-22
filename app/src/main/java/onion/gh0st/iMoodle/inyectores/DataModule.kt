@@ -4,6 +4,7 @@ import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import onion.gh0st.iMoodle.api.moodle.auth.CasCookieStore
 import onion.gh0st.iMoodle.api.moodle.auth.MoodleAuthRepository
 import onion.gh0st.iMoodle.api.moodle.auth.MoodleSessionProvider
 import onion.gh0st.iMoodle.api.moodle.auth.SessionApiProvider
@@ -20,10 +21,12 @@ import onion.gh0st.iMoodle.api.moodle.repository.MoodleQuizRepository
 import onion.gh0st.iMoodle.api.moodle.repository.MoodleSubmissionCommentsRepository
 import onion.gh0st.iMoodle.api.moodle.repository.MoodleWikiRepository
 import onion.gh0st.iMoodle.api.pasen.repository.PasenScheduleRepository
+import onion.gh0st.iMoodle.api.pasen.repository.PasenTwoFactorManager
 import onion.gh0st.iMoodle.api.pasen.repository.PasenGradeRepository as ApiPasenGradeRepository
 import onion.gh0st.iMoodle.api.pasen.repository.PasenAttendanceRepository as ApiPasenAttendanceRepository
 import onion.gh0st.iMoodle.api.pasen.repository.PasenEvaluableActsRepository as ApiPasenEvaluableActsRepository
 import onion.gh0st.iMoodle.api.pasen.repository.PasenUserProfileRepository
+import onion.gh0st.iMoodle.data.auth.EncryptedCasCookieStore
 import onion.gh0st.iMoodle.data.auth.EncryptedCredentialsStore
 import onion.gh0st.iMoodle.data.auth.EncryptedTokenStore
 import onion.gh0st.iMoodle.data.auth.SharedPrefsBiometricLockRepository
@@ -55,6 +58,7 @@ import onion.gh0st.iMoodle.domain.repository.message.MessageRepository
 import onion.gh0st.iMoodle.domain.repository.pasen.PasenGradeRepository as DomainPasenGradeRepository
 import onion.gh0st.iMoodle.domain.repository.pasen.PasenAttendanceRepository as DomainPasenAttendanceRepository
 import onion.gh0st.iMoodle.domain.repository.pasen.PasenEvaluableActsRepository as DomainPasenEvaluableActsRepository
+import onion.gh0st.iMoodle.domain.repository.pasen.PasenTwoFactorRepository
 import onion.gh0st.iMoodle.domain.repository.notification.ContentUpdateNotifier
 import onion.gh0st.iMoodle.domain.repository.notification.NotificationScheduler
 import onion.gh0st.iMoodle.domain.repository.sync.BackgroundSyncScheduler
@@ -108,6 +112,14 @@ abstract class DataModule {
      */
     @Binds @Singleton
     abstract fun bindTokenStore(impl: EncryptedTokenStore): TokenStore
+
+    /**
+     * Vincula el almacén de cookies del CAS con su implementación
+     * cifrada. Es lo que permite refrescar el token tras reiniciar la
+     * app sin repetir el login completo.
+     */
+    @Binds @Singleton
+    abstract fun bindCasCookieStore(impl: EncryptedCasCookieStore): CasCookieStore
 
     /**
      * Vincula el contrato [SessionRepository] con su implementación real,
@@ -368,4 +380,13 @@ abstract class DataModule {
     abstract fun bindPasenEvaluableActsRepository(
         impl: ApiPasenEvaluableActsRepository,
     ): DomainPasenEvaluableActsRepository
+
+    /**
+     * Vincula el contrato de doble factor de iPasen con la
+     * implementación que usa el cliente HTTP y la sesión compartida.
+     */
+    @Binds @Singleton
+    abstract fun bindPasenTwoFactorRepository(
+        impl: PasenTwoFactorManager,
+    ): PasenTwoFactorRepository
 }

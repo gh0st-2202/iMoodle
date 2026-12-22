@@ -47,9 +47,15 @@ interface ContentUpdateNotifier {
     /**
      * Avisa de que un profesor ha publicado una tarea nueva.
      *
+     * @param courseId ID del curso al que pertenece la tarea.
      * @param assignmentId ID de la tarea.
      * @param courseName Nombre visible del curso.
      * @param assignmentName Nombre de la tarea.
      */
-    fun notifyNewAssignment(assignmentId: Int, courseName: String, assignmentName: String)
+    fun notifyNewAssignment(
+        courseId: Int,
+        assignmentId: Int,
+        courseName: String,
+        assignmentName: String,
+    )
 }

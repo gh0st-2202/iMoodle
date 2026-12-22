@@ -146,7 +146,7 @@
                             android:layout_height="20dp"
                             android:layout_gravity="center"
                             android:contentDescription="@null"
-                            android:src="@drawable/ic_check_circle"
+                            android:src="@drawable/ic_courses"
                             app:tint="?attr/appAccent" />
                     </com.google.android.material.card.MaterialCardView>
 

@@ -16,6 +16,8 @@ import onion.gh0st.iMoodle.core.runCatchingCancellable
 import onion.gh0st.iMoodle.domain.model.pasen.PasenConvocatoria
 import onion.gh0st.iMoodle.domain.model.pasen.PasenSubjectGrade
 import onion.gh0st.iMoodle.domain.usecase.pasen.GetPasenGrades
+import onion.gh0st.iMoodle.domain.usecase.session.GetCurrentUser
+import onion.gh0st.iMoodle.ui.common.PasenTwoFactorController
 import javax.inject.Inject
 
 /**
@@ -25,17 +27,26 @@ import javax.inject.Inject
  * @property convocatorias Lista de convocatorias cargadas.
  * @property selectedConvocatoria Convocatoria actualmente seleccionada.
  * @property hasError `true` si la última consulta falló.
+ * @property studentName Nombre del alumno que se muestra en el detalle.
  */
 data class PasenGradesUiState(
     val isLoading: Boolean = true,
     val convocatorias: List<PasenConvocatoria> = emptyList(),
     val selectedConvocatoria: String? = null,
     val hasError: Boolean = false,
+    val studentName: String? = null,
 ) {
+    /** Convocatoria seleccionada completa, o `null`. */
+    val selectedConvocatoriaData: PasenConvocatoria?
+        get() = convocatorias.firstOrNull { convocatoria -> convocatoria.course == selectedConvocatoria }
+
     /** Asignaturas de la convocatoria seleccionada. */
     val subjects: List<PasenSubjectGrade>
-        get() = convocatorias.firstOrNull { convocatoria -> convocatoria.course == selectedConvocatoria }?.subjects
-            ?: emptyList()
+        get() = selectedConvocatoriaData?.subjects ?: emptyList()
+
+    /** Índice estable de color de cada asignatura, como en iPasen. */
+    val colorIndices: Map<String, Int>
+        get() = PasenGradeColors.subjectColorIndices(convocatorias)
 }
 
 /**
@@ -44,6 +55,9 @@ data class PasenGradesUiState(
 sealed interface PasenGradesUiEvent {
     /** No se pudieron cargar las calificaciones. */
     data class ShowError(val messageResId: Int) : PasenGradesUiEvent
+
+    /** El código de doble factor no era válido o falló el envío. */
+    data object ShowTwoFactorError : PasenGradesUiEvent
 }
 
 /**
@@ -56,11 +70,21 @@ sealed interface PasenGradesUiEvent {
  * defecto; el usuario puede cambiarla con [setConvocatoria].
  *
  * @param getPasenGrades Caso de uso de calificaciones.
+ * @param twoFactor Controlador del diálogo de doble factor de iPasen.
+ * @param getCurrentUser Caso de uso para obtener el nombre del alumno.
  */
 @HiltViewModel
 class PasenGradesViewModel @Inject constructor(
     private val getPasenGrades: GetPasenGrades,
+    private val twoFactor: PasenTwoFactorController,
+    private val getCurrentUser: GetCurrentUser,
 ) : ViewModel() {
+
+    /** Desafío de doble factor pendiente, si iPasen lo pide. */
+    val twoFactorChallenge = twoFactor.challenge
+
+    /** `true` mientras se envía el código de doble factor. */
+    val isSubmittingTwoFactor = twoFactor.isSubmitting
 
     private val _state = MutableStateFlow(PasenGradesUiState())
 
@@ -74,10 +98,43 @@ class PasenGradesViewModel @Inject constructor(
 
     init {
         load()
+        loadStudentName()
+    }
+
+    /**
+     * Carga el nombre del alumno para la cabecera del detalle.
+     *
+     * Si no hay sesión o el usuario no tiene nombre, el detalle
+     * simplemente oculta el chip del alumno.
+     */
+    private fun loadStudentName() = viewModelScope.launch {
+        val user = runCatchingCancellable { getCurrentUser() }.getOrNull() ?: return@launch
+        val name = user.fullname.trim()
+            .ifEmpty { "${user.firstname} ${user.lastname}".trim() }
+            .ifEmpty { null }
+            ?: return@launch
+        _state.update { currentState -> currentState.copy(studentName = name) }
     }
 
     /** Vuelve a consultar las calificaciones a iPasen. */
     fun refresh() = load(forceRefresh = true)
+
+    /**
+     * Envía el código de doble factor y recarga las calificaciones.
+     *
+     * @param code Código introducido por el usuario.
+     * @param trustDevice `true` si marcó «confiar en este dispositivo».
+     */
+    fun submitTwoFactor(code: String, trustDevice: Boolean) = viewModelScope.launch {
+        if (twoFactor.submit(code, trustDevice)) {
+            load(forceRefresh = true)
+        } else {
+            _events.send(PasenGradesUiEvent.ShowTwoFactorError)
+        }
+    }
+
+    /** Descarta el desafío de doble factor pendiente. */
+    fun cancelTwoFactor() = twoFactor.cancel()
 
     /**
      * Cambia la convocatoria seleccionada.
@@ -159,8 +216,9 @@ class PasenGradesViewModel @Inject constructor(
                 }
             }
             .onFailure { exception ->
-                Logging.logError(TAG, "getPasenGrades()", exception)
                 _state.update { currentState -> currentState.copy(isLoading = false, hasError = true) }
+                if (twoFactor.handleFailure(exception)) return@onFailure
+                Logging.logError(TAG, "getPasenGrades()", exception)
                 _events.send(PasenGradesUiEvent.ShowError(R.string.error_pasen_grades_load))
             }
     }

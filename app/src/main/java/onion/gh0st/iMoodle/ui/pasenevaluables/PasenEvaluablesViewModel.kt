@@ -16,6 +16,7 @@ import onion.gh0st.iMoodle.core.Logging
 import onion.gh0st.iMoodle.core.runCatchingCancellable
 import onion.gh0st.iMoodle.domain.model.pasen.PasenEvaluableEvaluation
 import onion.gh0st.iMoodle.domain.usecase.pasen.GetPasenEvaluableActs
+import onion.gh0st.iMoodle.ui.common.PasenTwoFactorController
 import javax.inject.Inject
 
 /**
@@ -82,6 +83,9 @@ sealed interface PasenEvaluablesUiEvent {
      * @property messageResId ID del recurso de texto.
      */
     data class ShowError(@param:StringRes val messageResId: Int) : PasenEvaluablesUiEvent
+
+    /** El código de doble factor no era válido o falló el envío. */
+    data object ShowTwoFactorError : PasenEvaluablesUiEvent
 }
 
 /**
@@ -92,11 +96,19 @@ sealed interface PasenEvaluablesUiEvent {
  * partir del estado, sin volver a consultar la red.
  *
  * @param getPasenEvaluableActs Caso de uso de actividades evaluables.
+ * @param twoFactor Controlador del diálogo de doble factor de iPasen.
  */
 @HiltViewModel
 class PasenEvaluablesViewModel @Inject constructor(
     private val getPasenEvaluableActs: GetPasenEvaluableActs,
+    private val twoFactor: PasenTwoFactorController,
 ) : ViewModel() {
+
+    /** Desafío de doble factor pendiente, si iPasen lo pide. */
+    val twoFactorChallenge = twoFactor.challenge
+
+    /** `true` mientras se envía el código de doble factor. */
+    val isSubmittingTwoFactor = twoFactor.isSubmitting
 
     private val _state = MutableStateFlow(PasenEvaluablesUiState())
 
@@ -114,6 +126,23 @@ class PasenEvaluablesViewModel @Inject constructor(
 
     /** Vuelve a consultar las actividades a iPasen, ignorando la caché. */
     fun refresh() = load(forceRefresh = true)
+
+    /**
+     * Envía el código de doble factor y recarga las actividades.
+     *
+     * @param code Código introducido por el usuario.
+     * @param trustDevice `true` si marcó «confiar en este dispositivo».
+     */
+    fun submitTwoFactor(code: String, trustDevice: Boolean) = viewModelScope.launch {
+        if (twoFactor.submit(code, trustDevice)) {
+            load(forceRefresh = true)
+        } else {
+            _events.send(PasenEvaluablesUiEvent.ShowTwoFactorError)
+        }
+    }
+
+    /** Descarta el desafío de doble factor pendiente. */
+    fun cancelTwoFactor() = twoFactor.cancel()
 
     /**
      * Cambia la convocatoria seleccionada.
@@ -192,8 +221,9 @@ class PasenEvaluablesViewModel @Inject constructor(
                 }
             }
             .onFailure { exception ->
-                Logging.logError(TAG, "getPasenEvaluableActs(forceRefresh=$forceRefresh)", exception)
                 _state.update { currentState -> currentState.copy(isLoading = false, hasError = true) }
+                if (twoFactor.handleFailure(exception)) return@onFailure
+                Logging.logError(TAG, "getPasenEvaluableActs(forceRefresh=$forceRefresh)", exception)
                 _events.send(PasenEvaluablesUiEvent.ShowError(R.string.error_pasen_evaluables_load))
             }
     }

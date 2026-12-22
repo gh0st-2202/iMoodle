@@ -55,6 +55,22 @@ object PasenConfig {
     /** Versión documentada del APK (`BuildConfig.VERSION_NAME`). */
     const val VERSION_NAME = "12.10.3"
 
+    /**
+     * Versión de referencia que usa la app cuando no puede consultar
+     * Google Play.
+     *
+     * La versión efectiva del `User-Agent` puede ser más nueva: al
+     * iniciar sesión se consulta la ficha de iPasen en Google Play y se
+     * valida contra Séneca (ver
+     * [onion.gh0st.iMoodle.api.pasen.config.DefaultPasenUserAgentProvider]).
+     * [VERSION_NAME] es el valor mínimo conocido y el respaldo si esa
+     * consulta falla.
+     */
+    const val FALLBACK_VERSION_NAME = VERSION_NAME
+
+    /** Ruta con la que Séneca comprueba si una versión sigue soportada. */
+    const val VERSION_CHECK_PATH = "generales/version"
+
     /** Código de versión del APK (`BuildConfig.VERSION_CODE`). */
     const val VERSION_CODE = 1210608
 
@@ -93,13 +109,17 @@ object PasenConfig {
      * @param model Valor de `Build.MODEL`.
      * @param androidRelease Valor de `Build.VERSION.RELEASE`.
      * @param density Densidad de pantalla (`DisplayMetrics.density`).
+     * @param versionName Versión que se anuncia. En producción puede
+     *   ser la última publicada en Google Play; si se omite, se usa
+     *   [VERSION_NAME].
      */
     fun userAgent(
         manufacturer: String,
         model: String,
         androidRelease: String,
         density: Float,
-    ): String = "$APP_NAME/$VERSION_NAME($manufacturer-$model;ANDROID $androidRelease;Scale/$density)"
+        versionName: String = VERSION_NAME,
+    ): String = "$APP_NAME/$versionName($manufacturer-$model;ANDROID $androidRelease;Scale/$density)"
 
     /**
      * `User-Agent` determinista para tests y entornos sin Android.

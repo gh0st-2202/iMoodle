@@ -19,7 +19,8 @@ import onion.gh0st.iMoodle.domain.repository.session.AuthRepository
 import onion.gh0st.iMoodle.domain.repository.session.CredentialsStore
 import onion.gh0st.iMoodle.domain.repository.session.TokenStore
 import java.io.IOException
-import java.net.URI
+import java.net.CookieManager
+import java.net.CookiePolicy
 import java.net.URLEncoder
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -51,8 +52,8 @@ import javax.inject.Singleton
  *   Solo obtiene el token inicial. Las llamadas a la API las hacen
  *   los repositorios de `api/moodle/repository/`.
  * - **No decide cuándo hay que refrescar el token**. Esa decisión la
- *   toma `MoodleApiClient`, que llama a `CasCredentialsTokenRefresher`
- *   cuando una petición falla por token caducado.
+ *   toma `MoodleApiClient`, que llama a `SessionTokenRefresher` cuando
+ *   una petición falla por token caducado.
  *
  * ## Separación de responsabilidades
  *
@@ -68,6 +69,11 @@ import javax.inject.Singleton
  * @param credentialsStore Almacén cifrado de credenciales de la
  *   Junta. Se usa para el refresco silencioso de tokens y para
  *   Pasen, que necesita volver a autenticarse cada 30 minutos.
+ * @param cookieHandover Puente en memoria con las cookies del último
+ *   login, para construirlas sin volver a leer el almacén.
+ * @param cookieStore Almacén cifrado de cookies del CAS. Permite
+ *   refrescar el token tras reiniciar el proceso sin repetir el login
+ *   completo.
  * @param httpClient Cliente HTTP base compartido por toda la app.
  *   Se clona internamente para cada operación que lo necesite, de
  *   forma que todas las peticiones comparten el mismo pool de
@@ -79,6 +85,7 @@ class MoodleAuthRepository @Inject constructor(
     private val credentialsStore: CredentialsStore,
     private val httpClient: OkHttpClient,
     private val cookieHandover: AuthCookieHandover,
+    private val cookieStore: CasCookieStore,
 ) : AuthRepository {
 
     /**
@@ -96,11 +103,14 @@ class MoodleAuthRepository @Inject constructor(
      *    la provincia, el usuario y el token.
      * 4. Guarda ese `SessionContext` en el almacén cifrado para poder
      *    recuperarlo en el próximo arranque.
-     * 5. **Además**, guarda las credenciales del usuario (usuario y
+     * 5. Guarda las cookies del CAS de forma cifrada y las deja
+     *    pendientes para la sesión viva. Son lo que permite refrescar
+     *    el token sin repetir el login completo.
+     * 6. **Además**, guarda las credenciales del usuario (usuario y
      *    contraseña de la Junta) en `EncryptedCredentialsStore`. Esto
      *    es lo que permite que, más adelante, la app pueda pedir un
      *    token nuevo sin que el usuario tenga que volver a escribir la
-     *    contraseña.
+     *    contraseña, como último recurso si las cookies caducan.
      *
      * ## Qué devuelve
      *
@@ -152,17 +162,14 @@ class MoodleAuthRepository @Inject constructor(
          * necesita: sin este puente en memoria el WebView nacería sin
          * cookies y Moodle lo mandaría al login justo después del
          * primer login de la app.
+         *
+         * Además se persisten cifradas: así, tras reiniciar el proceso,
+         * la app puede refrescar el token con `launch.php` en lugar de
+         * repetir el login completo (que Moodle notifica por correo).
          */
-        cookieHandover.store(
-            provinciaSlug = provincia.slug,
-            cookies = moodleSession.cookieManager.cookieStore.cookies.map { cookie ->
-                val uri = cookie.domain
-                    ?.trimStart('.')
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let { URI.create("https://$it") }
-                uri to cookie
-            },
-        )
+        val cookies = moodleSession.cookieManager.toStoredCasCookies()
+        cookieStore.save(provincia.slug, cookies)
+        cookieHandover.store(provincia.slug, cookies)
 
         val sessionContext = SessionContext(
             provincia = provincia,
@@ -190,11 +197,11 @@ class MoodleAuthRepository @Inject constructor(
      *    - **Token válido**: reconstruye el `SessionContext` y lo
      *      devuelve. El usuario entra directamente sin escribir la
      *      contraseña.
-     *    - **Token inválido**: intenta refrescarlo con las credenciales
-     *      guardadas antes de darlo por perdido. Si el refresco
-     *      funciona, guarda el token nuevo y devuelve la sesión; si
-     *      no, borra la sesión guardada y devuelve `null` (la app
-     *      mostrará el login).
+     *    - **Token inválido**: intenta refrescarlo primero con las
+     *      cookies guardadas del CAS y, solo si ya no sirven, con las
+     *      credenciales. Si el refresco funciona, guarda el token nuevo
+     *      y devuelve la sesión; si no, borra la sesión y las cookies y
+     *      devuelve `null` (la app mostrará el login).
      *    - **No se puede comprobar (sin red, timeout, servidor
      *      caído)**: **no** se borra la sesión. Se devuelve igualmente
      *      el `SessionContext`, asumiendo que el token puede seguir
@@ -204,11 +211,11 @@ class MoodleAuthRepository @Inject constructor(
      * ## Por qué se intenta refrescar antes de borrar
      *
      * Porque el token de Moodle caduca normalmente a los pocos
-     * minutos, y las credenciales del usuario están guardadas
-     * precisamente para renovarlo sin pedir la contraseña. Borrar el
-     * token nada más detectarlo invalidado obligaría a un login
-     * manual en cada arranque, que es justo lo que
-     * `CasCredentialsTokenRefresher` evita.
+     * minutos, y las cookies del CAS (y las credenciales, como último
+     * recurso) están guardadas precisamente para renovarlo sin pedir la
+     * contraseña. Borrar el token nada más detectarlo invalidado
+     * obligaría a un login manual en cada arranque, que es justo lo que
+     * `SessionTokenRefresher` evita.
      *
      * @return El `SessionContext` recuperado, o `null` si no hay
      *   ninguna sesión guardada válida.
@@ -229,14 +236,26 @@ class MoodleAuthRepository @Inject constructor(
      *
      * ## Pasos
      *
-     * 1. Pide un token nuevo a `CasCredentialsTokenRefresher`, que usa
-     *    las credenciales cifradas del usuario.
-     * 2. Si lo consigue, actualiza la sesión guardada y la devuelve.
-     * 3. Si el refresco devuelve `null` (no hay credenciales o han
-     *    sido rechazadas), borra la sesión y devuelve `null`.
-     * 4. Si el refresco falla por un problema transitorio, devuelve
-     *    la sesión con el token antiguo para conservar el acceso
-     *    offline. La próxima petición lo intentará otra vez.
+     * 1. Recupera las cookies persistidas de la provincia y monta con
+     *    ellas un tarro y un cliente temporales.
+     * 2. Pide un token nuevo con `SessionTokenRefresher`: primero con
+     *    `launch.php` (reutilizando la sesión del CAS) y, solo si esas
+     *    cookies ya no valen, con las credenciales guardadas.
+     * 3. Si lo consigue, actualiza la sesión guardada y la devuelve. El
+     *    refresco deja las cookies actualizadas en `CasCookieStore` para
+     *    el siguiente arranque.
+     * 4. Si el refresco devuelve `null` (sin cookies y sin credenciales,
+     *    o credenciales rechazadas), borra la sesión y las cookies y
+     *    devuelve `null`.
+     * 5. Si el refresco falla por un problema transitorio, devuelve la
+     *    sesión con el token antiguo para conservar el acceso offline.
+     *    La próxima petición lo intentará otra vez.
+     *
+     * ## Por qué no siempre con credenciales
+     *
+     * Un login completo con usuario y contraseña crea una sesión nueva
+     * en Moodle, que avisa al usuario por correo. Las cookies del CAS
+     * permiten obtener el token sin ese login, así que se agotan antes.
      *
      * @param storedSession Sesión guardada con el token rechazado.
      * @param provincia Provincia ya resuelta.
@@ -246,12 +265,28 @@ class MoodleAuthRepository @Inject constructor(
         storedSession: StoredSession,
         provincia: Provincia,
     ): SessionContext? {
-        val refreshedToken = try {
-            CasCredentialsTokenRefresher(
+        val moodleConfig = MoodleConfig.of(provincia)
+        val cookieManager = CookieManager(UriAwareCookieStore(), CookiePolicy.ACCEPT_ALL)
+        cookieManager.addStoredCookies(
+            cookies = cookieStore.load(provincia.slug),
+            defaultHost = moodleConfig.moodleHost,
+        )
+
+        val refresher = SessionTokenRefresher(
+            provincia = provincia,
+            config = moodleConfig,
+            cookieManager = cookieManager,
+            sessionClient = httpClient.withCookieManager(cookieManager),
+            credentialsRefresher = CasCredentialsTokenRefresher(
                 provincia = provincia,
                 credentialsStore = credentialsStore,
                 httpClient = httpClient,
-            ).refresh()
+            ),
+            cookieStore = cookieStore,
+        )
+
+        val refreshedToken = try {
+            refresher.refresh()
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: AuthException) {
@@ -266,6 +301,7 @@ class MoodleAuthRepository @Inject constructor(
 
         if (refreshedToken == null) {
             tokenStore.clear(storedSession.provinciaSlug)
+            cookieStore.clear(storedSession.provinciaSlug)
             return null
         }
 
@@ -300,12 +336,14 @@ class MoodleAuthRepository @Inject constructor(
      * Cuando el usuario pulsa "Cerrar sesión" explícitamente. No borra
      * las credenciales guardadas (eso lo hace
      * `DefaultSessionRepository`, que tiene acceso a ambos almacenes).
-     * Solo borra la sesión de Moodle.
+     * Solo borra la sesión de Moodle y las cookies del CAS, que también
+     * son credenciales de acceso.
      *
      * @param provincia Provincia cuya sesión hay que olvidar.
      */
     override suspend fun logout(provincia: Provincia) {
         cookieHandover.clear()
+        cookieStore.clear(provincia.slug)
         tokenStore.clear(provincia.slug)
     }
 

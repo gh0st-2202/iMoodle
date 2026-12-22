@@ -7,6 +7,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okio.Buffer
 import onion.gh0st.iMoodle.api.pasen.config.PasenConfig
+import onion.gh0st.iMoodle.domain.model.pasen.PasenTwoFactorRequiredException
 import onion.gh0st.iMoodle.domain.model.session.JuntaCredentials
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -29,15 +30,18 @@ import org.junit.Test
 class PasenApiClientTest {
 
     private lateinit var server: MockWebServer
+    private lateinit var authSession: PasenAuthSession
     private lateinit var client: PasenApiClient
 
     @Before
     fun setUp() {
         server = MockWebServer()
         server.start()
+        authSession = PasenAuthSession()
         client = PasenApiClient(
             client = OkHttpClient(),
             baseUrl = server.url("/").toString().trimEnd('/'),
+            authSession = authSession,
         )
     }
 
@@ -194,7 +198,7 @@ class PasenApiClientTest {
                 .setBody(
                     """
                     {
-                      "data": {"sendTo": "***", "twoFactorAuthToken": "temporal"},
+                      "data": null,
                       "errors": [
                         {"status": "401", "detail": "No tiene acceso a esta operación."}
                       ]
@@ -259,7 +263,7 @@ class PasenApiClientTest {
     }
 
     @Test
-    fun `login 412 expone el token y destino de doble factor`() = runTest {
+    fun `login 412 guarda el desafío y pide el código de doble factor`() = runTest {
         server.enqueue(
             MockResponse()
                 .setResponseCode(412)
@@ -275,15 +279,82 @@ class PasenApiClientTest {
 
         val error = runCatching {
             client.login(JuntaCredentials("usuario", "clave"))
-        }.exceptionOrNull() as PasenApiException
+        }.exceptionOrNull()
 
-        with(error) {
-            assertEquals(PasenApiException.Kind.UNAUTHORIZED, kind)
-            assertEquals("412", status)
-            assertEquals("temp-token", twoFactorAuthToken)
-            assertEquals("***678", sendTo)
-            assertTrue(isTwoFactorRequired)
-        }
+        assertTrue(error is PasenTwoFactorRequiredException)
+        assertEquals("***678", (error as PasenTwoFactorRequiredException).sendTo)
+        assertEquals("***678", authSession.challenge()?.sendTo)
+        assertNull(authSession.validToken())
+    }
+
+    @Test
+    fun `login reutiliza el token vigente sin volver a la red`() = runTest {
+        server.enqueue(
+            MockResponse().setBody("""{"access_token":"token-1","expires_in":1800}"""),
+        )
+
+        val first = client.login(JuntaCredentials("usuario", "clave"))
+        val second = client.login(JuntaCredentials("usuario", "clave"))
+
+        assertEquals("token-1", first)
+        assertEquals("token-1", second)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun `completeTwoFactor envía el token temporal y el código pendientes`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(412)
+                .setBody(
+                    """
+                    {
+                      "data": {"sendTo": "***678", "twoFactorAuthToken": "temp-token"},
+                      "errors": [{"status": "412", "detail": "Requiere doble factor"}]
+                    }
+                    """.trimIndent(),
+                ),
+        )
+        runCatching { client.login(JuntaCredentials("usuario", "clave")) }
+        server.enqueue(MockResponse().setBody("""{"access_token":"token-final"}"""))
+
+        val token = client.completeTwoFactor(code = "123456", trustDevice = true)
+
+        assertEquals("token-final", token)
+        assertEquals("token-final", authSession.validToken())
+        server.takeRequest()
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("2FactorAuthToken=temp-token"))
+        assertTrue(body.contains("2FactorAuthCode=123456"))
+        assertTrue(body.contains("trustDevice=true"))
+    }
+
+    @Test
+    fun `una petición de datos con 412 guarda el desafío e invalida el token`() = runTest {
+        server.enqueue(
+            MockResponse().setBody("""{"access_token":"token","expires_in":1800}"""),
+        )
+        client.login(JuntaCredentials("usuario", "clave"))
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(412)
+                .setBody(
+                    """
+                    {
+                      "data": {"sendTo": "***678", "twoFactorAuthToken": "temp-token"},
+                      "errors": [{"status": "412", "detail": "Requiere doble factor"}]
+                    }
+                    """.trimIndent(),
+                ),
+        )
+
+        val error = runCatching {
+            client.getFaltas(token = "token", enrollment = "123")
+        }.exceptionOrNull()
+
+        assertTrue(error is PasenTwoFactorRequiredException)
+        assertEquals("***678", authSession.challenge()?.sendTo)
+        assertNull(authSession.validToken())
     }
 
     @Test

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Estilos de la pantalla de calificaciones de iPasen.
+      Mantienen la jerarquía y las medidas de la app oficial, pero usan
+      la tipografía y los colores del resto de iMoodle para integrarse
+      con el tema claro/oscuro y las paletas de acento.
+    -->
+    <style name="Pasen.Text.SubjectTitle" parent="@android:style/Widget.TextView">
+        <item name="android:textSize">16sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/texto_principal</item>
+    </style>
+
+    <style name="Pasen.Text.Mark" parent="@android:style/Widget.TextView">
+        <item name="android:textSize">16sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/texto_hint</item>
+    </style>
+
+    <style name="Pasen.Text.DetailTitle" parent="@android:style/Widget.TextView">
+        <item name="android:textSize">22sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/texto_principal</item>
+    </style>
+
+    <style name="Pasen.Text.BubbleTitle" parent="@android:style/Widget.TextView">
+        <item name="android:textSize">14sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/texto_principal</item>
+    </style>
+
+    <style name="Pasen.Text.BubbleBody" parent="@android:style/Widget.TextView">
+        <item name="android:textSize">14sp</item>
+        <item name="android:textColor">@color/texto_secundario</item>
+    </style>
+
+    <style name="Pasen.Text.ObservationAuthor" parent="@android:style/Widget.TextView">
+        <item name="android:textSize">12sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/texto_secundario</item>
+    </style>
+
+    <style name="Pasen.Text.ObservationMeta" parent="@android:style/Widget.TextView">
+        <item name="android:textSize">12sp</item>
+        <item name="android:textColor">@color/texto_hint</item>
+    </style>
+</resources>

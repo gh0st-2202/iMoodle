@@ -7,8 +7,11 @@ import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import onion.gh0st.iMoodle.api.pasen.config.FixedPasenUserAgentProvider
 import onion.gh0st.iMoodle.api.pasen.config.PasenConfig
+import onion.gh0st.iMoodle.api.pasen.config.PasenUserAgentProvider
 import onion.gh0st.iMoodle.core.await
+import onion.gh0st.iMoodle.domain.model.pasen.PasenTwoFactorRequiredException
 import onion.gh0st.iMoodle.domain.model.session.Enrollment
 import onion.gh0st.iMoodle.domain.model.session.JuntaCredentials
 import org.json.JSONObject
@@ -73,15 +76,19 @@ import java.io.IOException
  * @param baseUrl Dirección base de la API. Se puede sustituir en los
  *   tests por un `MockWebServer`; en producción se usa
  *   [PasenConfig.BASE_URL].
- * @param userAgent Cabecera `User-Agent` que usa el APK. En
- *   producción se construye con los datos reales del dispositivo.
+ * @param userAgentProvider Fuente del `User-Agent` que usa el APK. En
+ *   producción resuelve la última versión publicada en Google Play y
+ *   la valida contra Séneca; en tests se puede fijar una cadena.
  * @param tokenStore Almacén del token que usa el interceptor.
+ * @param authSession Estado de autenticación compartido (token,
+ *   credenciales y desafío de doble factor).
  */
 class PasenApiClient(
     client: OkHttpClient,
     baseUrl: String = PasenConfig.BASE_URL,
-    userAgent: String = PasenConfig.defaultUserAgent(),
+    private val userAgentProvider: PasenUserAgentProvider = FixedPasenUserAgentProvider(),
     private val tokenStore: PasenTokenStore = InMemoryPasenTokenStore(),
+    private val authSession: PasenAuthSession = PasenAuthSession(),
 ) {
 
     private val baseUrl: String = baseUrl.trimEnd('/')
@@ -93,7 +100,13 @@ class PasenApiClient(
      * global que comparten Moodle y CAS.
      */
     private val httpClient: OkHttpClient = client.newBuilder()
-        .addInterceptor(PasenAuthInterceptor(userAgent = userAgent, tokenStore = tokenStore))
+        .addInterceptor(
+            PasenAuthInterceptor(
+                userAgent = userAgentProvider::userAgent,
+                tokenStore = tokenStore,
+                onTokenRenewed = authSession::renewToken,
+            ),
+        )
         .build()
 
     /**
@@ -106,14 +119,28 @@ class PasenApiClient(
      * de cliente de la app oficial, y el servidor responde con un
      * `access_token` que se usará en el resto de peticiones.
      *
+     * ## Caché del token
+     *
+     * Si ya hay un token vigente en [PasenAuthSession] y la llamada no
+     * lleva datos de doble factor, se devuelve ese token sin tocar la
+     * red. Así varias pantallas que arrancan a la vez comparten un único
+     * login y, tras completar el 2FA, el reintento no vuelve a pedir
+     * otro código.
+     *
+     * ## Versión del `User-Agent`
+     *
+     * Antes de enviar el formulario se llama a
+     * [PasenUserAgentProvider.refresh]. Es una comprobación *best
+     * effort* y con TTL: como mucho una vez al día consulta Google Play
+     * para anunciar la última versión de iPasen. Si falla, se conserva
+     * la anterior y el login continúa.
+     *
      * ## Doble factor
      *
      * Si el servidor responde `412` con `data.twoFactorAuthToken` y
-     * `data.sendTo`, la excepción [PasenApiException] los conserva
-     * (`isTwoFactorRequired`). Para completar el segundo factor se
-     * vuelve a llamar a este método añadiendo [twoFactorAuthToken],
-     * [twoFactorAuthCode] y, si el usuario confía en el dispositivo,
-     * `trustDevice = true`.
+     * `data.sendTo`, el desafío se guarda en [PasenAuthSession] y se
+     * lanza [PasenTwoFactorRequiredException] para que la UI pida el
+     * código. Para completarlo se usa [completeTwoFactor].
      *
      * Los campos nulos de doble factor se omiten del formulario, como
      * hace Retrofit en el APK.
@@ -126,37 +153,102 @@ class PasenApiClient(
      *   la cabecera `token-renew`).
      * @throws PasenApiException si falla la red, el servidor responde
      *   con error o la respuesta no contiene token.
+     * @throws PasenTwoFactorRequiredException si iPasen pide el código de
+     *   doble factor.
      */
     suspend fun login(
         credentials: JuntaCredentials,
         twoFactorAuthToken: String? = null,
         twoFactorAuthCode: String? = null,
         trustDevice: Boolean? = null,
-    ): String = guarded("login") {
-        val formBuilder = FormBody.Builder()
-            .add("username", credentials.username)
-            .add("password", credentials.password)
-            .add("grant_type", "password")
-            .add("scope", PasenConfig.SCOPE)
-            .add("client_id", PasenConfig.CLIENT_ID)
+    ): String = guarded(LOGIN_OPERATION) {
+        authSession.withLoginLock {
+            val isTwoFactorAttempt = twoFactorAuthToken != null ||
+                twoFactorAuthCode != null ||
+                trustDevice != null
 
-        twoFactorAuthToken?.let { formBuilder.add("2FactorAuthToken", it) }
-        twoFactorAuthCode?.let { formBuilder.add("2FactorAuthCode", it) }
-        trustDevice?.let { formBuilder.add("trustDevice", it.toString()) }
+            if (!isTwoFactorAttempt) {
+                authSession.validToken()?.let { cachedToken ->
+                    return@withLoginLock cachedToken
+                }
+            }
 
-        val request = Request.Builder()
-            .url("$baseUrl/security/oauth/token")
-            .post(formBuilder.build())
-            .build()
+            // La ruta del login lleva User-Agent. Se actualiza antes de
+            // enviarla para anunciar la versión vigente de iPasen.
+            userAgentProvider.refresh()
 
-        val responseBody = fetchBody(request, operation = "login")
-        val responseJson = JSONObject(responseBody)
-        val accessToken = responseJson.optString("access_token")
-            .takeIf { token -> token.isNotBlank() }
-            ?: throw PasenApiException("iPasen no devolvió access_token")
+            val formBuilder = FormBody.Builder()
+                .add("username", credentials.username)
+                .add("password", credentials.password)
+                .add("grant_type", "password")
+                .add("scope", PasenConfig.SCOPE)
+                .add("client_id", PasenConfig.CLIENT_ID)
 
-        tokenStore.save(accessToken)
-        accessToken
+            twoFactorAuthToken?.let { formBuilder.add("2FactorAuthToken", it) }
+            twoFactorAuthCode?.let { formBuilder.add("2FactorAuthCode", it) }
+            trustDevice?.let { formBuilder.add("trustDevice", it.toString()) }
+
+            val request = Request.Builder()
+                .url("$baseUrl/security/oauth/token")
+                .post(formBuilder.build())
+                .build()
+
+            try {
+                val responseBody = fetchBody(request, operation = LOGIN_OPERATION)
+                val responseJson = JSONObject(responseBody)
+                val accessToken = responseJson.optString("access_token")
+                    .takeIf { token -> token.isNotBlank() }
+                    ?: throw PasenApiException("iPasen no devolvió access_token")
+                val expiresIn = responseJson.optLong(
+                    "expires_in",
+                    PasenAuthSession.DEFAULT_TTL_SECONDS,
+                )
+
+                tokenStore.save(accessToken)
+                authSession.rememberCredentials(credentials)
+                authSession.saveToken(accessToken, expiresIn)
+                if (isTwoFactorAttempt) {
+                    authSession.clearChallenge()
+                }
+                accessToken
+            } catch (exception: PasenApiException) {
+                if (exception.isTwoFactorRequired) {
+                    authSession.rememberCredentials(credentials)
+                    authSession.saveChallenge(
+                        token = exception.twoFactorAuthToken.orEmpty(),
+                        sendTo = exception.sendTo,
+                    )
+                    tokenStore.clear()
+                }
+                throw exception
+            }
+        }
+    }
+
+    /**
+     * Completa el doble factor pendiente con el código del usuario.
+     *
+     * Usa el token temporal y las credenciales que guardó el último
+     * login fallido. Si iPasen acepta el código, deja el token nuevo en
+     * [PasenAuthSession] y en [PasenTokenStore]; si lo rechaza, vuelve a
+     * lanzar [PasenTwoFactorRequiredException] con un desafío nuevo.
+     *
+     * @param code Código introducido por el usuario.
+     * @param trustDevice `true` para confiar en este dispositivo.
+     * @return El nuevo `access_token`.
+     * @throws PasenApiException si no hay un desafío pendiente, iPasen
+     *   rechaza el código o falla la red.
+     * @throws PasenTwoFactorRequiredException si iPasen pide otro código.
+     */
+    suspend fun completeTwoFactor(code: String, trustDevice: Boolean): String {
+        val pending = authSession.pendingTwoFactor()
+            ?: throw PasenApiException("iPasen no está esperando un código de doble factor")
+        return login(
+            credentials = pending.credentials,
+            twoFactorAuthToken = pending.token,
+            twoFactorAuthCode = code,
+            trustDevice = trustDevice,
+        )
     }
 
     /**
@@ -375,7 +467,9 @@ class PasenApiClient(
         httpClient.newCall(request).await().use { httpResponse ->
             val responseBody = httpResponse.body?.string().orEmpty()
             if (!httpResponse.isSuccessful) {
-                throw createHttpException(httpResponse.code, responseBody, operation)
+                val exception = createHttpException(httpResponse.code, responseBody, operation)
+                onHttpError(exception, operation)
+                throw exception
             }
             responseBody
         }
@@ -396,12 +490,42 @@ class PasenApiClient(
         httpClient.newCall(request).await().use { httpResponse ->
             if (!httpResponse.isSuccessful) {
                 val errorBody = httpResponse.body?.string().orEmpty()
-                throw createHttpException(httpResponse.code, errorBody, operation)
+                val exception = createHttpException(httpResponse.code, errorBody, operation)
+                onHttpError(exception, operation)
+                throw exception
             }
             httpResponse.body?.bytes()
                 ?.takeIf { bytes -> bytes.isNotEmpty() }
                 ?: throw PasenApiException("iPasen no devolvió imagen en $operation")
         }
+
+    /**
+     * Actualiza el estado de autenticación tras un HTTP de error.
+     *
+     * - Si el error pide doble factor, guarda el desafío (salvo en el
+     *   propio login, que lo hace para tener las credenciales a mano).
+     * - Si es un `401`/`404` normal, invalida el token para que el
+     *   siguiente intento pida uno nuevo.
+     *
+     * @param exception Error clasificado.
+     * @param operation Operación que falló.
+     */
+    private fun onHttpError(exception: PasenApiException, operation: String) {
+        when {
+            exception.isTwoFactorRequired && operation != LOGIN_OPERATION -> {
+                authSession.saveChallenge(
+                    token = exception.twoFactorAuthToken.orEmpty(),
+                    sendTo = exception.sendTo,
+                )
+                tokenStore.clear()
+            }
+
+            exception.isUnauthorized -> {
+                authSession.invalidateToken()
+                tokenStore.clear()
+            }
+        }
+    }
 
     /**
      * Convierte una respuesta HTTP de error en [PasenApiException].
@@ -515,7 +639,9 @@ class PasenApiClient(
      * tratamiento de errores de todo el cliente.
      *
      * - [CancellationException]: se propaga sin tocar.
-     * - [PasenApiException]: se propaga tal cual.
+     * - [PasenApiException]: se traduce a
+     *   [PasenTwoFactorRequiredException] si iPasen pide el segundo
+     *   factor; en cualquier otro caso se propaga tal cual.
      * - [IOException]: se envuelve como error de red.
      * - Cualquier otra excepción (JSON mal formado…): se envuelve en
      *   [PasenApiException] indicando la operación.
@@ -531,6 +657,9 @@ class PasenApiClient(
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: PasenApiException) {
+                if (exception.isTwoFactorRequired) {
+                    throw PasenTwoFactorRequiredException(sendTo = exception.sendTo)
+                }
                 throw exception
             } catch (exception: IOException) {
                 throw PasenApiException(

@@ -22,12 +22,17 @@ import okhttp3.Response
  * No añade `Accept` ni `Content-Type` globales: cada petición decide
  * los suyos (JSON, formulario o imagen).
  *
- * @param userAgent Cadena `User-Agent` con el formato del APK.
+ * @param userAgent Fuente del `User-Agent` con el formato del APK. Se
+ *   consulta en cada petición que necesita la cabecera para que un
+ *   cambio de versión se aplique sin recrear el cliente.
  * @param tokenStore Almacén del token vigente.
+ * @param onTokenRenewed Callback opcional que recibe cada token
+ *   renovado, para que la sesión de autenticación lo comparta.
  */
 internal class PasenAuthInterceptor(
-    private val userAgent: String,
+    private val userAgent: () -> String,
     private val tokenStore: PasenTokenStore,
+    private val onTokenRenewed: (String) -> Unit = {},
 ) : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {
@@ -42,7 +47,7 @@ internal class PasenAuthInterceptor(
             }
 
             path.contains(VERSION_PATH) || path.contains(TOKEN_PATH) -> {
-                builder.header(HEADER_USER_AGENT, userAgent)
+                builder.header(HEADER_USER_AGENT, userAgent())
             }
 
             else -> {
@@ -56,6 +61,7 @@ internal class PasenAuthInterceptor(
         val response = chain.proceed(builder.build())
         response.header(HEADER_TOKEN_RENEW)?.let { renewedToken ->
             tokenStore.save(renewedToken)
+            onTokenRenewed(renewedToken)
         }
         return response
     }

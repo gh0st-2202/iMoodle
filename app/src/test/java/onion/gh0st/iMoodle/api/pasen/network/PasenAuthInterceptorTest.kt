@@ -29,7 +29,7 @@ class PasenAuthInterceptorTest {
         client = OkHttpClient.Builder()
             .addInterceptor(
                 PasenAuthInterceptor(
-                    userAgent = PasenConfig.defaultUserAgent(),
+                    userAgent = { PasenConfig.defaultUserAgent() },
                     tokenStore = tokenStore,
                 ),
             )

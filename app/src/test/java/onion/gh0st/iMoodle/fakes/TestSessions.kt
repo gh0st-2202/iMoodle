@@ -1,6 +1,7 @@
 package onion.gh0st.iMoodle.fakes
 
 import okhttp3.OkHttpClient
+import onion.gh0st.iMoodle.api.moodle.auth.UriAwareCookieStore
 import onion.gh0st.iMoodle.api.moodle.config.MoodleConfig
 import onion.gh0st.iMoodle.api.moodle.network.MoodleApiClient
 import onion.gh0st.iMoodle.api.moodle.network.MoodleSession
@@ -54,7 +55,7 @@ object TestSessions {
         token: String = "fake_token",
     ): MoodleSession {
         val client = OkHttpClient()
-        val cookies = CookieManager(null, CookiePolicy.ACCEPT_ALL)
+        val cookies = CookieManager(UriAwareCookieStore(), CookiePolicy.ACCEPT_ALL)
         val config = MoodleConfig(provinciaSlug = "cordoba")
         return MoodleSession(
             user = username,

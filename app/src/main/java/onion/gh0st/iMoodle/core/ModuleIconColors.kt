@@ -31,22 +31,22 @@ object ModuleIconColors {
      * El orden es el que se muestra en el diálogo.
      */
     private val OPTIONS: List<Pair<String, Int>> = listOf(
-        "modulo_icon_courses" to R.color.modulo_icon_courses,
-        "modulo_icon_messages" to R.color.modulo_icon_messages,
-        "modulo_icon_glossary" to R.color.modulo_icon_glossary,
-        "modulo_icon_wiki" to R.color.modulo_icon_wiki,
-        "modulo_icon_folder" to R.color.modulo_icon_folder,
-        "modulo_icon_web" to R.color.modulo_icon_web,
-        "modulo_icon_file" to R.color.modulo_icon_file,
-        "modulo_icon_quiz" to R.color.modulo_icon_quiz,
-        "modulo_icon_scrom" to R.color.modulo_icon_scrom,
-        "modulo_icon_coral" to R.color.modulo_icon_coral,
-        "modulo_icon_gold" to R.color.modulo_icon_gold,
-        "modulo_icon_emerald" to R.color.modulo_icon_emerald,
-        "modulo_icon_cerceta" to R.color.modulo_icon_cerceta,
-        "modulo_icon_cyan" to R.color.modulo_icon_cyan,
-        "modulo_icon_indigo" to R.color.modulo_icon_indigo,
-        "modulo_icon_lavender" to R.color.modulo_icon_lavender,
+        "modulo_icon_web" to R.color.modulo_icon_web,             // #E7A3BD (Rosa)
+        "modulo_icon_coral" to R.color.modulo_icon_coral,         // #EF9A9A (Rojo coral)
+        "modulo_icon_messages" to R.color.modulo_icon_messages,   // #FBB9A5 (Naranja melocotón)
+        "modulo_icon_gold" to R.color.modulo_icon_gold,           // #FFE082 (Amarillo dorado)
+        "modulo_icon_file" to R.color.modulo_icon_file,           // #DFE1AA (Amarillo oliva suave)
+        "modulo_icon_scrom" to R.color.modulo_icon_scrom,         // #EBF1B0 (Lima claro)
+        "modulo_icon_glossary" to R.color.modulo_icon_glossary,   // #BBD1AC (Verde salvia)
+        "modulo_icon_emerald" to R.color.modulo_icon_emerald,     // #A5D6A7 (Verde esmeralda)
+        "modulo_icon_cerceta" to R.color.modulo_icon_cerceta,     // #80CBC4 (Verde azulado / Teal)
+        "modulo_icon_cyan" to R.color.modulo_icon_cyan,           // #80DEEA (Cian)
+        "modulo_icon_folder" to R.color.modulo_icon_folder,       // #9AC9E5 (Azul cielo)
+        "modulo_icon_indigo" to R.color.modulo_icon_indigo,       // #9FA8DA (Azul índigo)
+        "modulo_icon_lavender" to R.color.modulo_icon_lavender,   // #B39DDB (Lavanda / Violeta)
+        "modulo_icon_courses" to R.color.modulo_icon_courses,     // #CAA5DA (Lila / Morado)
+        "modulo_icon_wiki" to R.color.modulo_icon_wiki,           // #C5B7B3 (Topo / Gris cálido)
+        "modulo_icon_quiz" to R.color.modulo_icon_quiz            // #B5BDC1 (Gris frío)
     )
 
     /**

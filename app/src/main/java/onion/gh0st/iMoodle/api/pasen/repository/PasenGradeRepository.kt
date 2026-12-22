@@ -4,6 +4,7 @@ import onion.gh0st.iMoodle.api.pasen.network.PasenApiClient
 import onion.gh0st.iMoodle.api.pasen.network.PasenApiException
 import onion.gh0st.iMoodle.data.pasen.PasenGradeCache
 import onion.gh0st.iMoodle.domain.model.pasen.PasenConvocatoria
+import onion.gh0st.iMoodle.domain.model.pasen.PasenObservation
 import onion.gh0st.iMoodle.domain.model.pasen.PasenSubjectGrade
 import onion.gh0st.iMoodle.domain.model.session.JuntaCredentials
 import onion.gh0st.iMoodle.domain.repository.pasen.PasenGradeRepository
@@ -95,15 +96,22 @@ class PasenGradeRepository @Inject constructor(
      * @param json Objeto de la convocatoria.
      * @return La convocatoria interpretada.
      */
-    private fun parseConvocatoria(json: JSONObject): PasenConvocatoria = PasenConvocatoria(
-        course = json.optString("course"),
-        isFinished = json.optBoolean("isFinished", false),
-        dateStart = json.optString("dateStart"),
-        dateFinish = json.optString("dateFinish"),
-        isActive = json.optBoolean("isActive", false),
-        idCenter = json.optInt("idCenter", 0),
-        subjects = json.optJSONArray("subjects").objects().map(::parseSubject),
-    )
+    private fun parseConvocatoria(json: JSONObject): PasenConvocatoria {
+        val tutor = json.optJSONObject("tutor")
+        return PasenConvocatoria(
+            course = json.optString("course"),
+            isFinished = json.optBoolean("isFinished", false),
+            dateStart = json.optString("dateStart"),
+            dateFinish = json.optString("dateFinish"),
+            isActive = json.optBoolean("isActive", false),
+            idCenter = json.optInt("idCenter", 0),
+            subjects = json.optJSONArray("subjects").objects().map(::parseSubject),
+            isFinal = json.optBoolean("isFinal", false),
+            observation = firstString(json, "observations", "observation"),
+            tutorName = tutor?.optString("name")?.takeIf { it.isNotBlank() },
+            tutorDescription = tutor?.optString("description")?.takeIf { it.isNotBlank() },
+        )
+    }
 
     /**
      * Interpreta una asignatura.
@@ -113,7 +121,8 @@ class PasenGradeRepository @Inject constructor(
      * iPasen no documenta con precisión los campos de cada asignatura.
      * Por eso se recorren **todas** las claves del objeto y se guardan
      * en [PasenSubjectGrade.fields], intentando además reconocer los
-     * nombres más habituales para la nota, la media y la anotación.
+     * nombres más habituales para la nota, la media, las observaciones
+     * y los metadatos del DTO oficial (`code`, `color`).
      *
      * @param json Objeto de la asignatura.
      * @return La asignatura interpretada.
@@ -125,37 +134,59 @@ class PasenGradeRepository @Inject constructor(
             ?: ""
         val grade = firstString(json, "score", "grade", "nota", "NOTA", "mark", "value", "calificacion", "calificación")
         val average = firstString(json, "average", "media", "averageGrade", "mediaClase")
+        val observations = parseObservations(json.optJSONArray("observations"))
         val annotation = firstString(json, "annotation", "anotacion", "anotación", "observacion", "observación", "comments")
-            ?: observationsAnnotation(json)
+            ?: observations.mapNotNull { observation -> observation.detail.takeIf { it.isNotBlank() } }
+                .takeIf { details -> details.isNotEmpty() }
+                ?.joinToString("\n")
         val fields = json.keys().asSequence().mapNotNull { key ->
             val value = json.opt(key)
             if (value == null || value == JSONObject.NULL) null
             else key to value.toString()
         }.filter { (key, _) -> key !in setOf("subject", "name", "materia", "D_MATERIA", "asignatura") }
             .toList()
-        return PasenSubjectGrade(name, grade, average, annotation, fields)
+        return PasenSubjectGrade(
+            name = name,
+            grade = grade,
+            average = average,
+            annotation = annotation,
+            fields = fields,
+            code = firstString(json, "code"),
+            color = firstString(json, "color"),
+            observations = observations,
+        )
     }
 
     /**
-     * Extrae el texto de `observations[]`, el array que define
-     * `SubjectResponse` en el APK (`{date, detail, isTutor, teacher}`).
+     * Extrae `observations[]`, el array que define `SubjectResponse`
+     * en el APK (`{date, detail, isTutor, teacher}`).
      *
      * Se toleran también elementos que sean directamente cadenas,
      * porque capturas antiguas podían traer ese formato.
      *
-     * @param json Objeto de la asignatura.
-     * @return Los detalles unidos por saltos de línea, o `null`.
+     * @param observations ArrayJSON de observaciones, o `null`.
+     * @return Observaciones válidas (con texto no vacío).
      */
-    private fun observationsAnnotation(json: JSONObject): String? {
-        val observations = json.optJSONArray("observations") ?: return null
-        val details = (0 until observations.length()).mapNotNull { index ->
+    private fun parseObservations(observations: JSONArray?): List<PasenObservation> {
+        if (observations == null) return emptyList()
+        return (0 until observations.length()).mapNotNull { index ->
             when (val entry = observations.opt(index)) {
-                is JSONObject -> entry.optString("detail").takeIf { text -> text.isNotBlank() }
-                is String -> entry.takeIf { text -> text.isNotBlank() }
+                is JSONObject -> {
+                    val detail = entry.optString("detail").takeIf { text -> text.isNotBlank() }
+                        ?: return@mapNotNull null
+                    PasenObservation(
+                        date = entry.optString("date").takeIf { text -> text.isNotBlank() },
+                        detail = detail,
+                        isTutor = entry.optBoolean("isTutor", false),
+                        teacher = entry.optString("teacher").takeIf { text -> text.isNotBlank() },
+                    )
+                }
+                is String -> entry.takeIf { text -> text.isNotBlank() }?.let { detail ->
+                    PasenObservation(date = null, detail = detail, isTutor = false, teacher = null)
+                }
                 else -> null
             }
         }
-        return details.takeIf { it.isNotEmpty() }?.joinToString("\n")
     }
 
     /**

@@ -1,5 +1,8 @@
 package onion.gh0st.iMoodle.ui.pasenevaluables
 
+import org.junit.Assert.assertNull
+import onion.gh0st.iMoodle.domain.model.pasen.PasenTwoFactorRequiredException
+import kotlinx.coroutines.test.advanceUntilIdle
 import app.cash.turbine.test
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
@@ -8,8 +11,11 @@ import onion.gh0st.iMoodle.R
 import onion.gh0st.iMoodle.domain.model.pasen.PasenEvaluableActivity
 import onion.gh0st.iMoodle.domain.model.pasen.PasenEvaluableEvaluation
 import onion.gh0st.iMoodle.domain.model.pasen.PasenEvaluableSubject
+import onion.gh0st.iMoodle.domain.usecase.pasen.CompletePasenTwoFactor
 import onion.gh0st.iMoodle.domain.usecase.pasen.GetPasenEvaluableActs
 import onion.gh0st.iMoodle.fakes.FakePasenEvaluableActsRepository
+import onion.gh0st.iMoodle.fakes.FakePasenTwoFactorRepository
+import onion.gh0st.iMoodle.ui.common.PasenTwoFactorController
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -26,9 +32,13 @@ class PasenEvaluablesViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val repo = FakePasenEvaluableActsRepository()
+    private val twoFactorRepo = FakePasenTwoFactorRepository()
 
     private fun createViewModel(): PasenEvaluablesViewModel =
-        PasenEvaluablesViewModel(GetPasenEvaluableActs(repo))
+        PasenEvaluablesViewModel(
+            getPasenEvaluableActs = GetPasenEvaluableActs(repo),
+            twoFactor = PasenTwoFactorController(CompletePasenTwoFactor(twoFactorRepo)),
+        )
 
     @Test
     fun `successful load selects the active evaluation and groups by subject`() = runTest {
@@ -232,5 +242,25 @@ class PasenEvaluablesViewModelTest {
             usesQualificationModel = false,
             url = "",
         )
+    }
+
+    @Test
+    fun `el doble factor expone el reto y el código correcto recarga`() = runTest {
+        repo.evaluableActsError = PasenTwoFactorRequiredException(sendTo = "***678")
+
+        val vm = createViewModel()
+
+        assertEquals("***678", vm.twoFactorChallenge.value?.sendTo)
+        assertTrue(vm.state.value.hasError)
+
+        repo.evaluableActsError = null
+        repo.evaluations = EVALUATIONS
+        vm.submitTwoFactor(code = "123456", trustDevice = true)
+        advanceUntilIdle()
+
+        assertNull(vm.twoFactorChallenge.value)
+        assertEquals("123456", twoFactorRepo.lastCode)
+        assertEquals(EVALUATIONS.size, vm.state.value.evaluations.size)
+        assertFalse(vm.state.value.hasError)
     }
 }

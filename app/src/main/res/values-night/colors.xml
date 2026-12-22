@@ -104,4 +104,15 @@
     <color name="modulo_icon_cyan">#80DEEA</color>
     <color name="modulo_icon_indigo">#9FA8DA</color>
     <color name="modulo_icon_lavender">#B39DDB</color>
+
+    <!-- Calificaciones iPasen: colores de asignatura (modo oscuro) -->
+    <color name="pasen_asignatura_1">#72B1C5</color>
+    <color name="pasen_asignatura_2">#B97391</color>
+    <color name="pasen_asignatura_3">#8D9A53</color>
+    <color name="pasen_asignatura_4">#6AB4AD</color>
+    <color name="pasen_asignatura_5">#D3AE8D</color>
+    <color name="pasen_asignatura_6">#A494DC</color>
+    <color name="pasen_asignatura_7">#73BD81</color>
+    <color name="pasen_asignatura_8">#6A7DBA</color>
+    <color name="pasen_asignatura_9">#CEB844</color>
 </resources>

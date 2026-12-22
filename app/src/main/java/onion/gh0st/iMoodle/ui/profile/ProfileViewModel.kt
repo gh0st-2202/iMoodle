@@ -19,6 +19,7 @@ import onion.gh0st.iMoodle.domain.usecase.session.GetCurrentUser
 import onion.gh0st.iMoodle.domain.usecase.session.Logout
 import onion.gh0st.iMoodle.domain.usecase.session.ObserveSession
 import onion.gh0st.iMoodle.domain.usecase.session.UpdateCurrentUser
+import onion.gh0st.iMoodle.ui.common.PasenTwoFactorController
 import javax.inject.Inject
 
 /**
@@ -30,6 +31,9 @@ sealed interface ProfileEvent {
      * La sesión se cerró; la UI debe volver al login.
      */
     data object NavigateToLogin : ProfileEvent
+
+    /** El código de doble factor no era válido o falló el envío. */
+    data object ShowTwoFactorError : ProfileEvent
 }
 
 /**
@@ -91,6 +95,7 @@ data class ProfileUiState(
  * @param updateCurrentUser Caso de uso para publicar el usuario
  *   enriquecido en la sesión.
  * @param performLogout Caso de uso de cierre de sesión.
+ * @param twoFactor Controlador del diálogo de doble factor de iPasen.
  */
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
@@ -99,7 +104,14 @@ class ProfileViewModel @Inject constructor(
     private val enrichUserProfile: EnrichUserProfile,
     private val updateCurrentUser: UpdateCurrentUser,
     private val performLogout: Logout,
+    private val twoFactor: PasenTwoFactorController,
 ) : ViewModel() {
+
+    /** Desafío de doble factor pendiente, si iPasen lo pide. */
+    val twoFactorChallenge = twoFactor.challenge
+
+    /** `true` mientras se envía el código de doble factor. */
+    val isSubmittingTwoFactor = twoFactor.isSubmitting
 
     /** Estado interno de la pantalla. */
     private val _uiState = MutableStateFlow(ProfileUiState())
@@ -181,6 +193,35 @@ class ProfileViewModel @Inject constructor(
             }
         }
     }
+
+    /**
+     * Envía el código de doble factor y repite el enriquecimiento.
+     *
+     * ## Cuándo se llama
+     *
+     * Desde el diálogo que aparece cuando iPasen exige el código al
+     * consultar los datos personales.
+     *
+     * @param code Código introducido por el usuario.
+     * @param trustDevice `true` si marcó «confiar en este dispositivo».
+     */
+    fun submitTwoFactor(code: String, trustDevice: Boolean) {
+        viewModelScope.launch {
+            if (!twoFactor.submit(code, trustDevice)) {
+                _events.send(ProfileEvent.ShowTwoFactorError)
+                return@launch
+            }
+            _uiState.update { it.copy(isRefreshing = true) }
+            try {
+                enrichWithProfileData(forceRefresh = true)
+            } finally {
+                _uiState.update { it.copy(isRefreshing = false) }
+            }
+        }
+    }
+
+    /** Descarta el desafío de doble factor pendiente. */
+    fun cancelTwoFactor() = twoFactor.cancel()
 
     // --- Métodos internos ---
 
@@ -321,6 +362,7 @@ class ProfileViewModel @Inject constructor(
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
+            if (twoFactor.handleFailure(exception)) return
             Logging.logError(TAG, "enrichWithProfileData", exception)
         }
     }

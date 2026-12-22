@@ -251,6 +251,7 @@ class BackgroundSync @Inject constructor(
                 .filter { assignment -> assignment.id !in previousIds }
                 .forEach { assignment ->
                     notifier.notifyNewAssignment(
+                        courseId = assignment.courseId,
                         assignmentId = assignment.id,
                         courseName = course.fullname,
                         assignmentName = assignment.name,

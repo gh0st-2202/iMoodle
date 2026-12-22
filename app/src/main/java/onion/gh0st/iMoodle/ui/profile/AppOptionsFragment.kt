@@ -1,9 +1,9 @@
 package onion.gh0st.iMoodle.ui.profile
 
+import android.content.Context
 import android.graphics.Typeface
 import android.os.Bundle
 import android.view.View
-import android.content.res.ColorStateList
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -36,9 +36,6 @@ import onion.gh0st.iMoodle.ui.common.applyStatusBarTopInsetSynchronously
 import onion.gh0st.iMoodle.ui.common.applySystemBarsInsets
 import onion.gh0st.iMoodle.ui.common.showCustomToast
 import onion.gh0st.iMoodle.ui.main.MainActivity
-import android.content.Context
-import android.graphics.PorterDuff
-import androidx.core.graphics.ColorUtils
 
 /**
  * Pantalla de opciones de la aplicación.
@@ -47,6 +44,9 @@ import androidx.core.graphics.ColorUtils
  *
  * - **Tema**: selector de paleta de color. Al cambiarla se recrea la
  *   Activity y se vuelve a abrir esta misma pantalla.
+ * - **Colores de los iconos del curso**: cada fila elige el color de una
+ *   familia de iconos. El diálogo muestra el icono real con cada color
+ *   para poder compararlo antes de elegir.
  * - **Bloqueo biométrico**: interruptor que pide huella para activar o
  *   desactivar la protección de la app.
  *
@@ -256,25 +256,38 @@ class AppOptionsFragment : Fragment(R.layout.fragment_app_options) {
     }
 
     /**
-     * Fila de cada color de icono del curso: clave de preferencia y
-     * recurso de texto del nombre.
+     * Fila de cada color de icono del curso: clave de preferencia,
+     * recurso de texto del nombre y recurso del icono que se pinta.
+     *
+     * @property key Clave de la preferencia.
+     * @property labelRes Nombre visible de la familia de icono.
+     * @property iconRes Icono que se muestra en la vista previa.
      */
-    private val MODULE_ICON_COLOR_ENTRIES: List<Triple<String, Int, Int>> = listOf(
-        Triple(ThemePreferences.KEY_ICON_COURSES, R.string.module_icon_label_courses, R.drawable.ic_courses),
-        Triple(ThemePreferences.KEY_ICON_MESSAGES, R.string.module_icon_label_messages, R.drawable.ic_messages),
-        Triple(ThemePreferences.KEY_ICON_GLOSSARY, R.string.module_icon_label_glossary, R.drawable.ic_glossary),
-        Triple(ThemePreferences.KEY_ICON_WIKI, R.string.module_icon_label_wiki, R.drawable.ic_wiki),
-        Triple(ThemePreferences.KEY_ICON_FOLDER, R.string.module_icon_label_folder, R.drawable.ic_folder),
-        Triple(ThemePreferences.KEY_ICON_WEB, R.string.module_icon_label_web, R.drawable.ic_web),
-        Triple(ThemePreferences.KEY_ICON_FILE, R.string.module_icon_label_file, R.drawable.ic_file_open),
-        Triple(ThemePreferences.KEY_ICON_QUIZ, R.string.module_icon_label_quiz, R.drawable.ic_quiz),
-        Triple(ThemePreferences.KEY_ICON_SCRUM, R.string.module_icon_label_scrom, R.drawable.ic_scrom),
+    private data class ModuleIconColorEntry(
+        val key: String,
+        val labelRes: Int,
+        val iconRes: Int,
+    )
+
+    /**
+     * Familias de iconos cuyo color se puede configurar.
+     */
+    private val MODULE_ICON_COLOR_ENTRIES: List<ModuleIconColorEntry> = listOf(
+        ModuleIconColorEntry(ThemePreferences.KEY_ICON_COURSES, R.string.module_icon_label_courses, R.drawable.ic_courses),
+        ModuleIconColorEntry(ThemePreferences.KEY_ICON_MESSAGES, R.string.module_icon_label_messages, R.drawable.ic_messages),
+        ModuleIconColorEntry(ThemePreferences.KEY_ICON_GLOSSARY, R.string.module_icon_label_glossary, R.drawable.ic_glossary),
+        ModuleIconColorEntry(ThemePreferences.KEY_ICON_WIKI, R.string.module_icon_label_wiki, R.drawable.ic_wiki),
+        ModuleIconColorEntry(ThemePreferences.KEY_ICON_FOLDER, R.string.module_icon_label_folder, R.drawable.ic_folder),
+        ModuleIconColorEntry(ThemePreferences.KEY_ICON_WEB, R.string.module_icon_label_web, R.drawable.ic_web),
+        ModuleIconColorEntry(ThemePreferences.KEY_ICON_FILE, R.string.module_icon_label_file, R.drawable.ic_file_open),
+        ModuleIconColorEntry(ThemePreferences.KEY_ICON_QUIZ, R.string.module_icon_label_quiz, R.drawable.ic_quiz),
+        ModuleIconColorEntry(ThemePreferences.KEY_ICON_SCRUM, R.string.module_icon_label_scrom, R.drawable.ic_scrom),
     )
 
     /**
      * Mapa de clave de color a la vista swatch de cada fila.
      */
-    private val iconColorCardPreviews: MutableMap<String, com.google.android.material.card.MaterialCardView> = mutableMapOf()
+    private val iconColorCardPreviews: MutableMap<String, MaterialCardView> = mutableMapOf()
 
     /**
      * Construye las filas de colores de los iconos del curso.
@@ -285,29 +298,25 @@ class AppOptionsFragment : Fragment(R.layout.fragment_app_options) {
         val context = requireContext()
         val container = binding.layoutModuleIconColors
         iconColorCardPreviews.clear()
-        MODULE_ICON_COLOR_ENTRIES.forEach { (key, labelRes, iconRes) ->
+        MODULE_ICON_COLOR_ENTRIES.forEach { entry ->
             val itemView = layoutInflater.inflate(R.layout.item_module_icon_color, container, false)
-            val cardPreview = itemView.findViewById<com.google.android.material.card.MaterialCardView>(R.id.card_icon_preview)
+            val cardPreview = itemView.findViewById<MaterialCardView>(R.id.card_icon_preview)
             val imgIcon = itemView.findViewById<ImageView>(R.id.img_module_icon)
             val txtName = itemView.findViewById<TextView>(R.id.txt_module_name)
             val txtColorName = itemView.findViewById<TextView>(R.id.txt_module_color_name)
 
-            val currentRes = ModuleIconColors.resolveRes(context, key, defaultIconColorRes(key))
-            val currentColor = ContextCompat.getColor(context, currentRes)
-            cardPreview.setCardBackgroundColor(
-                ColorUtils.setAlphaComponent(currentColor, ICON_COLOR_BACKGROUND_ALPHA),
+            val currentRes = ModuleIconColors.resolveRes(context, entry.key, defaultIconColorRes(entry.key))
+            ModuleIconColorPreview.bind(
+                context = context,
+                card = cardPreview,
+                icon = imgIcon,
+                iconRes = entry.iconRes,
+                colorRes = currentRes,
             )
-            cardPreview.setStrokeColor(
-                ColorUtils.setAlphaComponent(currentColor, ICON_COLOR_STROKE_ALPHA),
-            )
-            imgIcon.background = null
-            imgIcon.setImageResource(iconRes)
-            imgIcon.imageTintMode = PorterDuff.Mode.SRC_IN
-            imgIcon.imageTintList = ColorStateList.valueOf(currentColor)
-            txtName.text = context.getString(labelRes)
+            txtName.text = context.getString(entry.labelRes)
             txtColorName.text = context.getString(iconColorNameRes(currentRes))
-            itemView.setOnClickListener { openIconColorPicker(key) }
-            iconColorCardPreviews[key] = cardPreview
+            itemView.setOnClickListener { openIconColorPicker(entry.key) }
+            iconColorCardPreviews[entry.key] = cardPreview
             container.addView(itemView)
         }
     }
@@ -315,24 +324,42 @@ class AppOptionsFragment : Fragment(R.layout.fragment_app_options) {
     /**
      * Abre el selector de color del icono indicado.
      *
-     * Usa el mismo diálogo de selección única que el selector de
-     * «Color principal»: una lista con el nombre de cada color y un
-     * botón de opción marcado en el actual. Al elegir uno se guarda,
-     * se refresca la fila y el diálogo se cierra.
+     * Cada opción del diálogo muestra **el icono que se está
+     * configurando** pintado con ese color, además de su nombre. De ese
+     * modo se puede comparar cómo queda el icono con cada color sin
+     * aplicarlo, volver a abrir el diálogo y repetir la operación.
+     *
+     * Al elegir un color se guarda, se refresca la fila y el diálogo se
+     * cierra.
      *
      * @param key Clave de preferencia de la familia de icono.
      */
     private fun openIconColorPicker(key: String) {
         val context = requireContext()
-        val options = ModuleIconColors.optionResIds()
-        val names = options.map { getString(iconColorNameRes(it)) }.toTypedArray()
-        val currentIndex = options
-            .indexOf(ModuleIconColors.resolveRes(context, key, defaultIconColorRes(key)))
-            .coerceAtLeast(0)
+        val entry = MODULE_ICON_COLOR_ENTRIES.firstOrNull { it.key == key } ?: return
+        val options = ModuleIconColors.optionResIds().map { colorRes ->
+            ModuleIconColorOption(
+                colorRes = colorRes,
+                name = getString(iconColorNameRes(colorRes)),
+            )
+        }
+        val selectedRes = ModuleIconColors.resolveRes(
+            context = context,
+            key = key,
+            defaultRes = defaultIconColorRes(key),
+        )
+        val selectedIndex = options.indexOfFirst { it.colorRes == selectedRes }.coerceAtLeast(0)
+        val adapter = ModuleIconColorAdapter(
+            context = context,
+            iconRes = entry.iconRes,
+            options = options,
+            selectedColorRes = selectedRes,
+        )
+
         MaterialAlertDialogBuilder(context)
             .setTitle(R.string.module_icon_dialog_title)
-            .setSingleChoiceItems(names, currentIndex) { dialog, which ->
-                val colorRes = options[which]
+            .setSingleChoiceItems(adapter, selectedIndex) { dialog, which ->
+                val colorRes = options[which].colorRes
                 ModuleIconColors.save(context, key, colorRes)
                 updateIconColorRow(key, colorRes)
                 dialog.dismiss()
@@ -348,23 +375,28 @@ class AppOptionsFragment : Fragment(R.layout.fragment_app_options) {
      * @param colorRes Recurso de color seleccionado.
      */
     private fun updateIconColorRow(key: String, colorRes: Int) {
-        val color = ContextCompat.getColor(requireContext(), colorRes)
-        iconColorCardPreviews[key]?.let { cardPreview ->
-            cardPreview.setCardBackgroundColor(
-                ColorUtils.setAlphaComponent(color, ICON_COLOR_BACKGROUND_ALPHA),
-            )
-            cardPreview.setStrokeColor(
-                ColorUtils.setAlphaComponent(color, ICON_COLOR_STROKE_ALPHA),
-            )
-            (cardPreview.parent as? View)
-                ?.findViewById<TextView>(R.id.txt_module_color_name)
-                ?.text = getString(iconColorNameRes(colorRes))
-            cardPreview.findViewById<ImageView>(R.id.img_module_icon)?.let { icon ->
-                icon.imageTintMode = PorterDuff.Mode.SRC_IN
-                icon.imageTintList = ColorStateList.valueOf(color)
-            }
-        }
+        val cardPreview = iconColorCardPreviews[key] ?: return
+        ModuleIconColorPreview.bind(
+            context = requireContext(),
+            card = cardPreview,
+            icon = cardPreview.findViewById(R.id.img_module_icon),
+            iconRes = iconResForKey(key),
+            colorRes = colorRes,
+        )
+        (cardPreview.parent as? View)
+            ?.findViewById<TextView>(R.id.txt_module_color_name)
+            ?.text = getString(iconColorNameRes(colorRes))
     }
+
+    /**
+     * Devuelve el icono asociado a una familia de color.
+     *
+     * @param key Clave de preferencia de la familia.
+     * @return Recurso del icono; el de cursos si la clave no existe.
+     */
+    private fun iconResForKey(key: String): Int =
+        MODULE_ICON_COLOR_ENTRIES.firstOrNull { it.key == key }?.iconRes
+            ?: R.drawable.ic_courses
 
     /**
      * Devuelve el nombre visible de cada color del selector.
@@ -410,11 +442,5 @@ class AppOptionsFragment : Fragment(R.layout.fragment_app_options) {
 
     private companion object {
         const val KEY_PENDING_TOGGLE = "pending_biometric_toggle"
-
-        /** Fondo del círculo: color del icono al 12 % de opacidad. */
-        const val ICON_COLOR_BACKGROUND_ALPHA = 31
-
-        /** Borde del círculo: color del icono al 30 % de opacidad. */
-        const val ICON_COLOR_STROKE_ALPHA = 77
     }
 }

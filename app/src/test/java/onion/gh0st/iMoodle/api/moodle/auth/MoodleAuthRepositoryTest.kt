@@ -4,18 +4,22 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import onion.gh0st.iMoodle.api.moodle.auth.AuthCookieHandover
+import onion.gh0st.iMoodle.api.moodle.auth.StoredCasCookie
 import onion.gh0st.iMoodle.domain.model.session.JuntaCredentials
 import onion.gh0st.iMoodle.domain.model.session.Provincia
 import onion.gh0st.iMoodle.domain.model.session.StoredSession
+import onion.gh0st.iMoodle.fakes.FakeCasCookieStore
 import onion.gh0st.iMoodle.fakes.FakeCredentialsStore
 import onion.gh0st.iMoodle.fakes.FakeHttp
 import onion.gh0st.iMoodle.fakes.FakeTokenStore
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.util.Base64
 
 /**
  * Tests de [MoodleAuthRepository.tryAutoLogin].
@@ -35,6 +39,9 @@ class MoodleAuthRepositoryTest {
     /** Almacén de credenciales de prueba. */
     private val credentialsStore = FakeCredentialsStore()
 
+    /** Almacén de cookies del CAS de prueba. */
+    private val cookieStore = FakeCasCookieStore()
+
     /**
      * Construye el repositorio con las dependencias por defecto.
      *
@@ -47,6 +54,7 @@ class MoodleAuthRepositoryTest {
             credentialsStore = credentialsStore,
             httpClient = client,
             cookieHandover = AuthCookieHandover(),
+            cookieStore = cookieStore,
         )
 
     /**
@@ -206,5 +214,62 @@ class MoodleAuthRepositoryTest {
         repo.tryAutoLogin()
 
         assertEquals("a b+c", sentToken)
+    }
+
+    @Test
+    fun `an invalid token is refreshed with the saved cas cookies without a new login`() = runTest {
+        seedStored()
+        cookieStore.save(Provincia.CORDOBA.slug, listOf(moodleSessionCookie()))
+        var loginAttempted = false
+        val repo = createRepo(
+            FakeHttp.client { request ->
+                when {
+                    request.url.encodedPath.endsWith("server.php") ->
+                        FakeHttp.response(request, FakeHttp.INVALID_TOKEN_JSON)
+                    request.url.encodedPath.endsWith("launch.php") ->
+                        FakeHttp.redirect(request, locationForToken("fresh-token"))
+                    else -> {
+                        loginAttempted = true
+                        FakeHttp.response(request, "", code = 500)
+                    }
+                }
+            },
+        )
+
+        val recovered = repo.tryAutoLogin()
+
+        assertEquals("fresh-token", recovered?.wstoken)
+        assertEquals("fresh-token", tokenStore.load(Provincia.CORDOBA.slug)?.wstoken)
+        assertFalse("Las cookies válidas no deben provocar un login completo", loginAttempted)
+    }
+
+    /**
+     * Construye una cookie `MoodleSession` de prueba.
+     *
+     * @return La cookie lista para guardar en el almacén falso.
+     */
+    private fun moodleSessionCookie() = StoredCasCookie(
+        uri = "https://moodle.example.com",
+        name = "MoodleSession",
+        value = "viva",
+        domain = null,
+        path = "/",
+        secure = true,
+        httpOnly = true,
+        maxAge = -1,
+        version = 1,
+    )
+
+    /**
+     * Construye una cabecera `Location` de `launch.php` con un token.
+     *
+     * @param token Token que debe devolver Moodle.
+     * @return La URL `moodlemobile://token=...` codificada en Base64 URL-safe.
+     */
+    private fun locationForToken(token: String): String {
+        val payload = "firma:::$token:::privado"
+        val encoded = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(payload.toByteArray(Charsets.UTF_8))
+        return "moodlemobile://token=$encoded"
     }
 }

@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="16dp">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/cl_detail_observation"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_pasen_observation_bubble"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <TextView
+            android:id="@+id/txt_detail_observation_title"
+            style="@style/Pasen.Text.BubbleTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="24dp"
+            android:layout_marginTop="16dp"
+            android:layout_marginEnd="11dp"
+            android:text="@string/pasen_observation_title"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <TextView
+            android:id="@+id/txt_detail_observation_text"
+            style="@style/Pasen.Text.BubbleBody"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:layout_marginEnd="24dp"
+            android:layout_marginBottom="16dp"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="@+id/txt_detail_observation_title"
+            app:layout_constraintTop_toBottomOf="@+id/txt_detail_observation_title"
+            tools:text="Falta entregar la práctica 3." />
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <TextView
+        android:id="@+id/txt_detail_observation_author"
+        style="@style/Pasen.Text.ObservationAuthor"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:maxWidth="250dp"
+        app:layout_constraintStart_toStartOf="@+id/cl_detail_observation"
+        app:layout_constraintTop_toBottomOf="@+id/cl_detail_observation"
+        tools:text="Francisco García" />
+
+    <TextView
+        android:id="@+id/txt_detail_observation_separator"
+        style="@style/Pasen.Text.ObservationMeta"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="2dp"
+        android:text="@string/pasen_grade_empty"
+        app:layout_constraintBottom_toBottomOf="@+id/txt_detail_observation_author"
+        app:layout_constraintStart_toEndOf="@+id/txt_detail_observation_author"
+        app:layout_constraintTop_toTopOf="@+id/txt_detail_observation_author" />
+
+    <TextView
+        android:id="@+id/txt_detail_observation_date"
+        style="@style/Pasen.Text.ObservationMeta"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="2dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:minWidth="50dp"
+        app:layout_constraintBottom_toBottomOf="@+id/txt_detail_observation_author"
+        app:layout_constraintEnd_toEndOf="@+id/cl_detail_observation"
+        app:layout_constraintStart_toEndOf="@+id/txt_detail_observation_separator"
+        app:layout_constraintTop_toTopOf="@+id/txt_detail_observation_author"
+        tools:text="1 de Diciembre" />
+
+</androidx.constraintlayout.widget.ConstraintLayout>

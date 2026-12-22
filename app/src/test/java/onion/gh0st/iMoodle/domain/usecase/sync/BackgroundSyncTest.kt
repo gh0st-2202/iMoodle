@@ -146,6 +146,7 @@ class BackgroundSyncTest {
         backgroundSync()
 
         assertEquals(listOf(101), notifier.assignments)
+        assertEquals(listOf(COURSE.id), notifier.assignmentCourses)
     }
 
     @Test
@@ -287,6 +288,7 @@ class BackgroundSyncTest {
     private class RecordingNotifier : ContentUpdateNotifier {
         val grades = mutableListOf<Int>()
         val assignments = mutableListOf<Int>()
+        val assignmentCourses = mutableListOf<Int>()
         val forums = mutableListOf<Int>()
         val messages = mutableListOf<Int>()
 
@@ -295,10 +297,12 @@ class BackgroundSyncTest {
         }
 
         override fun notifyNewAssignment(
+            courseId: Int,
             assignmentId: Int,
             courseName: String,
             assignmentName: String,
         ) {
+            assignmentCourses += courseId
             assignments += assignmentId
         }
 

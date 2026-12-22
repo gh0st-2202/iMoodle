@@ -1,11 +1,17 @@
 package onion.gh0st.iMoodle.ui.schedule
 
+import org.junit.Assert.assertNull
+import onion.gh0st.iMoodle.domain.model.pasen.PasenTwoFactorRequiredException
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import onion.gh0st.iMoodle.MainDispatcherRule
 import onion.gh0st.iMoodle.domain.model.schedule.ScheduleSlot
+import onion.gh0st.iMoodle.domain.usecase.pasen.CompletePasenTwoFactor
 import onion.gh0st.iMoodle.domain.usecase.schedule.GetSchedule
+import onion.gh0st.iMoodle.fakes.FakePasenTwoFactorRepository
 import onion.gh0st.iMoodle.fakes.FakeScheduleRepository
+import onion.gh0st.iMoodle.ui.common.PasenTwoFactorController
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -26,9 +32,13 @@ class ScheduleViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val repository = FakeScheduleRepository()
+    private val twoFactorRepo = FakePasenTwoFactorRepository()
 
     private fun createViewModel(): ScheduleViewModel =
-        ScheduleViewModel(getSchedule = GetSchedule(repository))
+        ScheduleViewModel(
+            getSchedule = GetSchedule(repository),
+            twoFactor = PasenTwoFactorController(CompletePasenTwoFactor(twoFactorRepo)),
+        )
 
     private fun slot(
         day: String,
@@ -216,5 +226,25 @@ class ScheduleViewModelTest {
         assertEquals("", vm.state.value.selectedDay)
         assertTrue(vm.state.value.items.isEmpty())
         assertFalse(vm.state.value.isLoading)
+    }
+
+    @Test
+    fun `el doble factor expone el reto y el código correcto recarga`() = runTest {
+        repository.error = PasenTwoFactorRequiredException(sendTo = "***678")
+
+        val vm = createViewModel()
+
+        assertEquals("***678", vm.twoFactorChallenge.value?.sendTo)
+        assertFalse(vm.state.value.isLoading)
+
+        repository.error = null
+        repository.slots = listOf(slot("Lunes", 1))
+        vm.submitTwoFactor(code = "123456", trustDevice = true)
+        advanceUntilIdle()
+
+        assertNull(vm.twoFactorChallenge.value)
+        assertEquals("123456", twoFactorRepo.lastCode)
+        assertEquals("Lunes", vm.state.value.selectedDay)
+        assertTrue(vm.state.value.items.isNotEmpty())
     }
 }

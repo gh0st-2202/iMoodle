@@ -4,7 +4,7 @@
 
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.x-blueviolet?logo=kotlin)](https://kotlinlang.org)
 [![Android](https://img.shields.io/badge/Android-API%2028%2B-green?logo=android)](https://developer.android.com)
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-2.12-blue)](./app/build.gradle.kts)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-2.13-blue)](./app/build.gradle.kts)
 [![Estado](https://img.shields.io/badge/estado-funcional-brightgreen)]()
 
 ---
@@ -50,7 +50,9 @@ Una sola sesión de la Junta de Andalucía (IdEA / CAS) autentica contra ambos s
 ### iPasen
 - 🗓️ **Horario por días**: chips con los días que tienen clase (el día actual seleccionado por defecto) y, debajo, las franjas de ese día con color por asignatura, rango horario, asignatura y profesor. Sin pestañas internas ni scroll semanal infinito.
 - 👤 **Perfil del alumno** enriquecido con datos personales (centro, fecha de nacimiento, edad, sexo) y la **foto de iPasen** cuando está disponible, con *pull-to-refresh* que vuelve a consultar iPasen. La foto se guarda en la caché local del usuario y se borra al cerrar sesión; si iPasen no la devuelve, se usa el avatar de Moodle.
-- 📚 **Mis datos académicos**: desde Perfil se accede a **Calificaciones** (convocatorias de evaluación y notas por asignatura), a **Actividades evaluables** (trabajos, exámenes y criterios, con su nota real) y a **Faltas** (faltas, retrasos y justificaciones pendientes de validar). Las tres pantallas se cachean por usuario: solo se consulta iPasen la primera vez o al hacer *pull-to-refresh*.
+- 📚 **Mis datos académicos**: desde Perfil se accede a **Calificaciones** (convocatorias de evaluación y notas por asignatura, con detalle por asignatura), a **Actividades evaluables** (trabajos, exámenes y criterios, con su nota real) y a **Faltas** (faltas, retrasos y justificaciones pendientes de validar). Las tres pantallas se cachean por usuario: solo se consulta iPasen la primera vez o al hacer *pull-to-refresh*.
+- 📊 **Calificaciones integradas con iMoodle**: chips de convocatorias, tarjetas de asignatura con su color estable de iPasen, indicador de observaciones y nota con el acento de la paleta activa (rojo si suspende). Al final de la convocatoria se muestra la observación general del tutor/a y, al pulsar una asignatura, se abre un bottom sheet con sus notas en todas las convocatorias y sus observaciones por profesor y fecha. Conserva el *pull-to-refresh*, el deslizamiento horizontal con transición de página y el modo claro/oscuro.
+- 🔐 **Verificación en dos pasos de iPasen**: si iPasen exige un código, aparece un diálogo con el destino enmascarado, la casilla «Confiar en este dispositivo» y validación del código. La sesión de iPasen es compartida, así que Horario, Calificaciones, Faltas, Actividades evaluables y Perfil aprovechan el mismo token y no repiten logins ni SMS.
 - 📝 **Actividades evaluables**: lista agrupada por asignatura con las convocatorias como chips, fechas, profesorado y la nota de cada actividad. Al abrir una actividad se muestra su detalle completo: fechas y horario, tipo, categoría, descripción, adjuntos, criterios de evaluación y diario de clase. Las notas se pintan con las mismas reglas que iPasen (numéricas, cualitativas, actividades de comprobación y evaluadas por competencias), en el color principal de la app salvo las suspensas, que van en rojo.
 - ⚙️ **Opciones de la aplicación**: el tema y el bloqueo biométrico viven en su propia pantalla, dentro de Perfil, para dejar sitio a futuras preferencias.
 
@@ -61,18 +63,31 @@ Una sola sesión de la Junta de Andalucía (IdEA / CAS) autentica contra ambos s
 - 📝 **Changelog en Markdown**: el diálogo de actualización renderiza el changelog del Release formateado (vía `Markwon`), igual que en GitHub.
 - 🔔 **Notificaciones locales** de tareas próximas a entregar (Regla de medianoche + Regla de oro, con soporte de DST). El permiso de alarmas exactas se pide una sola vez y, al concederlo, los recordatorios se reprograman sin reiniciar la app; también se recalculan si cambias de hora o de zona horaria.
 - 🌐 **Archivos por tipo**: HTML, texto e imágenes se abren en el WebView autenticado de Moodle (`forcedownload=0`). PDF, ZIP, DOCX y demás binarios se descargan en segundo plano a la caché y se abren con la app del sistema (visor de PDF, gestor de archivos, Office…). No hay botón de descarga por archivo.
-- 🔄 **Refresco silencioso de tokens**: la sesión se renueva sin pedir la contraseña. Un corte de red o una caída del servidor de la Junta **no** cierran la sesión.
+- 🔄 **Refresco silencioso de tokens**: la sesión se renueva sin pedir la contraseña. Las cookies del CAS/Moodle se guardan cifradas y se reutilizan antes de repetir el login completo, de modo que renovar el token no crea una sesión nueva ni provoca avisos por correo de Moodle. Un corte de red o una caída del servidor de la Junta **no** cierran la sesión.
 - 💾 **Offline-first**: cursos, tareas y calendario se cachean en local, y también el contenido de las secciones, las páginas, los libros, las notas, los foros y los archivos ya visitados. Sin conexión la app muestra la última copia disponible en lugar de una pantalla vacía.
-- 🔄 **Sincronización en segundo plano**: cada hora la app revisa notas, tareas nuevas, respuestas de foro y mensajes privados, y avisa con una notificación solo cuando hay novedades reales. La primera pasada solo toma una foto del estado para no llenar el móvil de avisos de cosas que ya existían.
+- 🔄 **Sincronización en segundo plano**: cada hora la app revisa notas, tareas nuevas, respuestas de foro y mensajes privados, y avisa con una notificación solo cuando hay novedades reales. La primera pasada solo toma una foto del estado para no llenar el móvil de avisos de cosas que ya existían. Al pulsar el aviso de una tarea nueva se abre directamente el detalle de esa tarea.
 - ⚡ **Caché por usuario** de horario, perfil, calificaciones, faltas y actividades evaluables: solo se llama a Pasen la primera vez o al hacer *pull-to-refresh*.
 - 🗓️ **Faltas de iPasen**: dentro de Perfil › Mis datos académicos, con resumen y desglose por estado, filtros (todas, sin justificar, pendientes y justificadas), lista agrupada por fecha y asignatura y *pull-to-refresh*. Las justificaciones pendientes de validar se muestran en azul, las justificadas en verde y los retrasos en ámbar; el total de faltas va en blanco. La caché dura 30 minutos.
 - 🌓 **Tema claro/oscuro** (Material Components DayNight) con **10 colores principales** seleccionables en Perfil › Opciones de la aplicación: Verde, Azul, Morado, Naranja, Rojo, Teal, Rosa, Índigo, Ámbar y Cian. El cambio es instantáneo, sin parpadeo y conserva la pestaña activa.
-- 🎨 **Colores de los iconos del curso**: cada familia de actividad (tareas, foros, glosario, wiki, carpeta, enlaces, archivos, cuestionarios y SCORM) tiene su propio color, y se puede personalizar en Perfil › Opciones de la aplicación con un selector de 16 colores con su nombre (los 9 colores de familia y 7 tonos extra), igual que el de «Color principal». La elección se guarda por recurso de color, así que cada icono adapta su tono al modo claro u oscuro; el círculo sigue la estética tonal Material (fondo al 12 % y borde al 30 % del color del icono).
+- 🎨 **Colores de los iconos del curso**: cada familia de actividad (tareas, foros, glosario, wiki, carpeta, enlaces, archivos, cuestionarios y SCORM) tiene su propio color, y se puede personalizar en Perfil › Opciones de la aplicación con un selector de 16 colores con su nombre (los 9 colores de familia y 7 tonos extra), igual que el de «Color principal». Cada opción del selector muestra el icono real pintado con ese color antes de elegirlo. La elección se guarda por recurso de color, así que cada icono adapta su tono al modo claro u oscuro; el círculo sigue la estética tonal Material (fondo al 12 % y borde al 30 % del color del icono).
 - 🖼️ **Icono del launcher por tema**: el color del icono en el escritorio sigue la paleta elegida. En Ajustes › Información de la app se muestra siempre un icono neutro en blanco y negro, porque Android no permite cambiar la identidad global del paquete en tiempo de ejecución.
 - 🔔 **Avisos con Snackbar**: los mensajes ya no son `Toast` del sistema, sino tarjetas con el logo y el color de acento de la paleta activa. Se muestran dentro de la pantalla y respetan el tema.
 - 🔐 **Bloqueo con huella digital**: protege toda la app al abrir o volver de segundo plano (con un margen de 5 segundos para acciones rápidas). Se activa/desactiva desde Perfil › Opciones de la aplicación con confirmación biométrica y se desactiva automáticamente al cerrar sesión. La pantalla de bloqueo reutiliza el fondo de login, las tarjetas de 16dp y el botón de la app, y respeta las 10 paletas.
 
 ---
+
+## 🆕 Novedades de la 2.13
+
+La versión **2.13** integra Calificaciones de iPasen en el diseño de iMoodle, añade la verificación en dos pasos de iPasen, persiste las cookies del CAS y actualiza sola la versión de iPasen que se anuncia. Es la versión `2.13` (`versionCode 213`).
+
+- 📊 **Calificaciones de iPasen rediseñadas**: la pantalla usa los tokens y la tipografía de iMoodle (`fondo_app`, `fondo_input`, `borde_input`, `texto_principal`…), chips de convocatoria como Horario y el mismo gesto horizontal con transición de página. Las asignaturas se muestran en tarjetas Material de 16 dp con borde de 1 dp, indicador lateral con la paleta de 9 colores de iPasen (claro y oscuro), icono de observación y nota con el acento de la paleta activa o rojo si suspende. Al final de la convocatoria aparece la observación general del tutor/a y, al pulsar una asignatura, se abre un bottom sheet con todas sus convocatorias, notas y observaciones por profesor y fecha. Se mantienen el *pull-to-refresh*, los estados vacío/error y la caché por usuario; se eliminan las fuentes y estilos antiguos de iPasen (`sourcesanspro_*`, `TextAppearance.Pasen.*`) que no encajaban con el tema y los estilos/drawables nuevos de calificaciones usan los tokens de la app.
+- 🔐 **Verificación en dos pasos de iPasen**: cuando iPasen responde `412` pidiendo un código (en el login o en una petición de datos), la app muestra un diálogo con el destino enmascarado, la casilla «Confiar en este dispositivo» y validación del código. La sesión de autenticación de iPasen es única y compartida, de modo que varias pantallas no lanzan logins ni SMS duplicados y, tras completar el código, el resto de secciones aprovecha el mismo token. El flujo está integrado en Horario, Calificaciones, Faltas, Actividades evaluables y Perfil.
+- 🍪 **Cookies del CAS persistentes y refresco sin repetir login**: las cookies del CAS/Moodle se guardan cifradas con el Keystore, incluidas las *host-only* y las `Secure` (gracias a `UriAwareCookieStore`). Al caducar el token, `SessionTokenRefresher` pide antes un token nuevo con `launch.php` reutilizando esas cookies y solo recurre al login con credenciales si ya no sirven; así se evitan los correos de «nuevo inicio de sesión» de Moodle. El refresco de cookies web deja de tener un TTL artificial y solo renueva cuando la cookie ya no vale, persistiendo las nuevas.
+- 🏬 **Versión de iPasen desde Google Play**: nuevo paquete `api/playstore` que lee la versión publicada de `juntadeandalucia.ced.pasen` en la ficha web. `DefaultPasenUserAgentProvider` valida la candidata contra `GET /generales/version`, la cachea 24 h y cae a `12.10.3` si falla. `PasenAuthInterceptor` lee la cabecera dinámicamente y el login la actualiza antes de enviar el formulario.
+- 🎨 **Selector de colores de iconos con vista previa**: el diálogo de cada familia de icono muestra el icono real pintado con cada uno de los 16 colores antes de elegir, y la paleta queda ordenada por tono (rosa → rojo → naranja → amarillo → verde → cian → azul → morado → gris).
+- 🔔 **Notificaciones de tarea con destino directo**: al pulsar el aviso de «Nueva tarea» se abre el detalle de esa tarea concreta (curso + instancia), en lugar de quedarse en la pantalla principal.
+
+> La 2.13 compila, pasa **815 tests unitarios** y `assembleDebug` en verde, con Lint en **0 errores / 102 avisos**. La pantalla de Calificaciones y su bottom sheet se han verificado visualmente en dispositivo real en modo claro y oscuro; quedan por confirmar en dispositivo el resto de cambios de la v2.13 (doble factor con una cuenta que lo exija, persistencia de cookies entre arranques, versión dinámica de Google Play, selector de iconos y apertura directa desde la notificación).
 
 ## 🆕 Novedades de la 2.12
 
@@ -165,7 +180,7 @@ flowchart TD
     UI["<b>UI (Android)</b><br/>Fragments · Activities · ViewModels · Adapters · themes · Snackbar"]
     DOMAIN["<b>domain/</b><br/>model · repository (contratos) · usecase · rules"]
     DATA["<b>data/</b><br/>Room · cachés (horario, perfil, notas, faltas, evaluables) · sesión · favoritos · exportación · web · update"]
-    API["<b>api/</b><br/>CAS · Moodle · Pasen"]
+    API["<b>api/</b><br/>CAS · Moodle · Pasen · Google Play"]
 
     UI -->|"contratos de domain"| DOMAIN
     DOMAIN -.->|"implementaciones"| DATA
@@ -174,7 +189,7 @@ flowchart TD
 
 - **`domain/`**: contratos de negocio (modelos, repositorios, casos de uso). Kotlin puro: no depende de Android, `api/`, `data/` ni `ui/`.
 - **`data/`**: implementaciones de los contratos de dominio: persistencia local (Room, `SharedPreferences`), sesión, favoritos, exportación de cursos a ZIP, sesión web para el `WebView` y actualizador/instalador de APK.
-- **`api/`**: clientes HTTP de los proveedores (CAS, Moodle, Pasen). Un paquete por proveedor.
+- **`api/`**: clientes HTTP de los proveedores (CAS, Moodle, Pasen y la ficha de Google Play). Un paquete por proveedor.
 - **`ui/`**: pantallas, ViewModels, adapters y utilidades de vista. Solo importa `domain/`; nunca `data/` ni `api/`.
 - **`inyectores/`**: módulos de Hilt.
 - **`notifications/`**: programación de recordatorios con `AlarmManager`.
@@ -252,6 +267,8 @@ La app maneja datos sensibles, así que conviene explicar cómo se tratan:
 
 - **Credenciales de la Junta**: se guardan **cifradas** en el dispositivo con **AES-256-GCM**, con una clave que vive dentro del **Android Keystore** y nunca sale de él (`KeystoreCipher`). Se borran al hacer logout o si la Junta las rechaza (un error 5xx de la Junta **no** cuenta como rechazo).
 - **Tokens de Moodle**: se guardan cifrados del mismo modo. Son revocables y de corta duración. Al subir archivos, el token viaja en el cuerpo de la petición, nunca en la URL; al cargar el avatar, solo se añade si la imagen está alojada en el propio servidor de Moodle, nunca en un CDN externo.
+- **Cookies del CAS/Moodle**: se guardan cifradas con AES-256-GCM y la clave del Android Keystore (`EncryptedCasCookieStore`) y se borran al cerrar sesión. Permiten renovar el token con `launch.php` sin repetir el login completo ni provocar avisos por correo de Moodle.
+- **Sesión de iPasen**: el token, las credenciales y el desafío de doble factor viven solo en memoria (`PasenAuthSession`) y se vacían al cerrar sesión; el diálogo de doble factor solo recibe el destino enmascarado.
 - **Cachés de horario, perfil, calificaciones, faltas y actividades evaluables**: se indexan por `username` de la Junta, en `SharedPreferences`. No contienen credenciales, pero sí datos personales (centro, fecha de nacimiento, notas…), por eso **se borran al cerrar sesión**. La foto de iPasen se guarda aparte en la caché interna (`cacheDir/pasen_avatars/`) y también se elimina al cerrar sesión. La preferencia de tema y el icono pendiente se guardan en un fichero aparte (`app_settings`) y no contienen datos personales. Las cachés de faltas y actividades evaluables caducan además a los 30 minutos.
 - **Bloqueo biométrico**: la preferencia se guarda en `imoodle_biometric_prefs` (SharedPrefs) y se desactiva al hacer logout. La app puede arrancar ya bloqueada si la huella estaba activa. El diálogo de confirmación del perfil no dispara un bloqueo falso aunque se tarde más de 5 segundos en autenticar.
 - **Cursos favoritos**: se guardan **solo en el dispositivo** (`SharedPreferences`), sin enviar datos a ningún servidor externo.
@@ -270,23 +287,24 @@ Si detectas una vulnerabilidad, abre un *issue* describiéndola sin incluir dato
 
 ```
 app/src/main/java/onion/gh0st/iMoodle/
-├── api/              Clientes de CAS, Moodle y Pasen
+├── api/              Clientes de CAS, Moodle, Pasen y Google Play
 │   ├── cas/
-│   ├── moodle/       network/ (REST y subidas), auth/, config/ y repository/
-│   └── pasen/
+│   ├── moodle/       network/ (REST y subidas), auth/ (cookies CAS y refresco de token), config/ y repository/
+│   ├── pasen/        Cliente, sesión y doble factor, parsers y repositorios de iPasen
+│   └── playstore/    Versión publicada de iPasen en Google Play
 ├── core/             Utilidades transversales (logging, await, defaults, FileNames,
-│                     ThemePreferences, AppIconManager…)
+│                     ThemePreferences, ModuleIconColors, AppIconManager…)
 ├── data/             Implementaciones de los contratos de dominio
-│   ├── auth/         Cifrado con Keystore y almacenes de tokens y credenciales
+│   ├── auth/         Cifrado con Keystore y almacenes de tokens, credenciales y cookies CAS
 │   ├── favourites/   Almacenamiento local de cursos favoritos (SharedPreferences)
 │   ├── files/        Exportación a ZIP y caché para abrir archivos fuera (AndroidCourseArchiveWriter, AndroidCourseFileCache, AndroidExternalFileOpener)
 │   ├── local/        Room (DAOs, entidades, migraciones)
-│   ├── pasen/        Caché de calificaciones, faltas y actividades evaluables de iPasen por usuario
+│   ├── pasen/        Caché de calificaciones (con observaciones), faltas y actividades evaluables de iPasen por usuario
 │   ├── schedule/     Caché de horario por usuario
 │   ├── session/      Sesión, caché de usuario y perfil (incluida la foto de iPasen; el limpiador de logout está en local/)
 │   ├── update/       Releases de GitHub, descarga del APK e instalación con FileProvider
 │   └── web/          Traducción de la sesión viva a un modelo de dominio para el WebView
-│                     y renovación de cookies CAS con TTL (DefaultWebCookieRefresher)
+│                     y reutilización/persistencia de cookies CAS (DefaultWebCookieRefresher)
 ├── domain/           Contratos de negocio
 │   ├── model/        Modelos (auth/, course/, forum/, glossary/, grade/, pasen/, wiki/, file/, session/, update/, web/…)
 │   ├── repository/   Contratos (completion/, file/, forum/, glossary/, grade/, pasen/, wiki/, session/, update/, web/…)
@@ -296,7 +314,8 @@ app/src/main/java/onion/gh0st/iMoodle/
 ├── notifications/    Recordatorios con AlarmManager
 └── ui/               Pantallas, ViewModels y adapters
     ├── calendar/     CalendarViewModel (programa alarmas, sin permisos)
-    ├── common/       ThemedActivity, ThemePalettes, SnackbarExtensions, ViewExtensions
+    ├── common/       ThemedActivity, ThemePalettes, SnackbarExtensions, ViewExtensions,
+    │                 PageTransition, PasenTwoFactorController y PasenTwoFactorUi
     ├── courses/list/ CourseAdapter con estrella y CoursesViewModel con favoritos
     ├── files/        CourseFilesFragment, adapter y CourseFileOpener (WebView o app externa)
     ├── forum/        list/ (discusiones) y discussion/ (posts)
@@ -305,10 +324,12 @@ app/src/main/java/onion/gh0st/iMoodle/
     ├── login/        LoginViewModel sin Context: emite @StringRes
     ├── main/         MainActivity con ViewPager2 y OnBackPressedCallback;
     │                 MainViewModel como puerta única a la sesión
-    ├── pasengrades/  PasenGradesFragment, ViewModel y Adapter (notas de iPasen)
+    ├── pasengrades/  PasenGradesFragment, ViewModel, Adapter y PasenGradeDetailSheet
+    │                 (observaciones, colores de asignatura y bottom sheet de detalle)
     ├── pasenevaluables/ PasenEvaluablesFragment, ViewModel, Adapter y PasenEvaluableDetailFragment
-    ├── profile/      ProfileFragment: selector de paleta y cambio de icono diferido;
-    │                 AcademicDataFragment: accesos a Calificaciones, Actividades evaluables y Faltas
+    ├── profile/      ProfileFragment: selector de paleta, cambio de icono diferido y
+    │                 colores de iconos con vista previa; AcademicDataFragment:
+    │                 accesos a Calificaciones, Actividades evaluables y Faltas
     ├── update/       UpdateDialogHelper y UpdateViewModel (el instalador vive en data/)
     ├── web/          WebLinks, WebToolbarHelper, WebActivity, MoodleWebViewActivity
     │                 (cookies, entrada y limpieza del reproductor SCORM) y MoodleWebViewModel

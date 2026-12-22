@@ -15,6 +15,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import onion.gh0st.iMoodle.R
 import onion.gh0st.iMoodle.databinding.FragmentScheduleBinding
+import onion.gh0st.iMoodle.ui.common.PasenTwoFactorUi
 import onion.gh0st.iMoodle.ui.common.animatePageChange
 import onion.gh0st.iMoodle.ui.common.applySystemBarsInsets
 import onion.gh0st.iMoodle.ui.common.onHorizontalFling
@@ -49,6 +50,9 @@ class ScheduleFragment : Fragment(R.layout.fragment_schedule) {
     /** ViewModel de la pantalla. */
     private val viewModel: ScheduleViewModel by viewModels()
 
+    /** Diálogo de verificación en dos pasos de iPasen. */
+    private val twoFactorUi by lazy { PasenTwoFactorUi(this) }
+
     /**
      * Último día pintado, para calcular la dirección de la transición
      * cuando cambia el día (deslizando o con los chips).
@@ -70,6 +74,12 @@ class ScheduleFragment : Fragment(R.layout.fragment_schedule) {
         setupRecyclerView(binding, adapter)
 
         observeUi(binding, adapter)
+        twoFactorUi.bind(
+            challenge = viewModel.twoFactorChallenge,
+            isSubmitting = viewModel.isSubmittingTwoFactor,
+            onSubmit = viewModel::submitTwoFactor,
+            onCancel = viewModel::cancelTwoFactor,
+        )
     }
 
     /**
@@ -157,6 +167,7 @@ class ScheduleFragment : Fragment(R.layout.fragment_schedule) {
         viewModel.events.collect { event ->
             when (event) {
                 is ScheduleUiEvent.ShowError -> showToast(event.messageResId)
+                is ScheduleUiEvent.ShowTwoFactorError -> showToast(R.string.error_pasen_two_factor)
             }
         }
     }

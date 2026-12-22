@@ -17,6 +17,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import onion.gh0st.iMoodle.R
 import onion.gh0st.iMoodle.databinding.FragmentPasenAttendanceBinding
+import onion.gh0st.iMoodle.ui.common.PasenTwoFactorUi
 import onion.gh0st.iMoodle.ui.common.animatePageChange
 import onion.gh0st.iMoodle.ui.common.applySystemBarsInsets
 import onion.gh0st.iMoodle.ui.common.onHorizontalFling
@@ -49,6 +50,9 @@ class PasenAttendanceFragment : Fragment(R.layout.fragment_pasen_attendance) {
 
     /** ViewModel de la pantalla. */
     private val viewModel: PasenAttendanceViewModel by viewModels()
+
+    /** Diálogo de verificación en dos pasos de iPasen. */
+    private val twoFactorUi by lazy { PasenTwoFactorUi(this) }
 
     /**
      * Último filtro pintado, para calcular la dirección de la transición
@@ -98,6 +102,13 @@ class PasenAttendanceFragment : Fragment(R.layout.fragment_pasen_attendance) {
                 launch { observeEvents() }
             }
         }
+
+        twoFactorUi.bind(
+            challenge = viewModel.twoFactorChallenge,
+            isSubmitting = viewModel.isSubmittingTwoFactor,
+            onSubmit = viewModel::submitTwoFactor,
+            onCancel = viewModel::cancelTwoFactor,
+        )
     }
 
     /**
@@ -261,6 +272,7 @@ class PasenAttendanceFragment : Fragment(R.layout.fragment_pasen_attendance) {
         viewModel.events.collect { event ->
             when (event) {
                 is PasenAttendanceUiEvent.ShowError -> showToast(event.messageResId)
+                is PasenAttendanceUiEvent.ShowTwoFactorError -> showToast(R.string.error_pasen_two_factor)
             }
         }
     }

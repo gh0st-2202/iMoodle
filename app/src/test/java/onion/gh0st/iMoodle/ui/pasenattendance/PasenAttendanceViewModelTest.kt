@@ -1,5 +1,7 @@
 package onion.gh0st.iMoodle.ui.pasenattendance
 
+import onion.gh0st.iMoodle.domain.model.pasen.PasenTwoFactorRequiredException
+import kotlinx.coroutines.test.advanceUntilIdle
 import app.cash.turbine.test
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
@@ -7,8 +9,11 @@ import onion.gh0st.iMoodle.MainDispatcherRule
 import onion.gh0st.iMoodle.R
 import onion.gh0st.iMoodle.domain.model.pasen.PasenAbsence
 import onion.gh0st.iMoodle.domain.model.pasen.PasenAbsenceState
+import onion.gh0st.iMoodle.domain.usecase.pasen.CompletePasenTwoFactor
 import onion.gh0st.iMoodle.domain.usecase.pasen.GetPasenAttendance
 import onion.gh0st.iMoodle.fakes.FakePasenAttendanceRepository
+import onion.gh0st.iMoodle.fakes.FakePasenTwoFactorRepository
+import onion.gh0st.iMoodle.ui.common.PasenTwoFactorController
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -26,9 +31,13 @@ class PasenAttendanceViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val repo = FakePasenAttendanceRepository()
+    private val twoFactorRepo = FakePasenTwoFactorRepository()
 
     private fun createViewModel(): PasenAttendanceViewModel =
-        PasenAttendanceViewModel(GetPasenAttendance(repo))
+        PasenAttendanceViewModel(
+            getPasenAttendance = GetPasenAttendance(repo),
+            twoFactor = PasenTwoFactorController(CompletePasenTwoFactor(twoFactorRepo)),
+        )
 
     @Test
     fun `successful load publishes absences and summary counts`() = runTest {
@@ -236,5 +245,25 @@ class PasenAttendanceViewModelTest {
         )
         val ABSENCE_WITHOUT_DATE = ACCESO.copy(date = "")
         val SAMPLE_ABSENCES = listOf(ACCESO, PROGRAMACION, INTERFACES, DELAY)
+    }
+
+    @Test
+    fun `el doble factor expone el reto y el código correcto recarga`() = runTest {
+        repo.attendanceError = PasenTwoFactorRequiredException(sendTo = "***678")
+
+        val vm = createViewModel()
+
+        assertEquals("***678", vm.twoFactorChallenge.value?.sendTo)
+        assertTrue(vm.state.value.hasError)
+
+        repo.attendanceError = null
+        repo.absences = SAMPLE_ABSENCES
+        vm.submitTwoFactor(code = "123456", trustDevice = false)
+        advanceUntilIdle()
+
+        assertNull(vm.twoFactorChallenge.value)
+        assertEquals("123456", twoFactorRepo.lastCode)
+        assertEquals(SAMPLE_ABSENCES.size, vm.state.value.total)
+        assertFalse(vm.state.value.hasError)
     }
 }

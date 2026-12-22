@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.test.runTest
 import onion.gh0st.iMoodle.domain.model.pasen.PasenConvocatoria
+import onion.gh0st.iMoodle.domain.model.pasen.PasenObservation
 import onion.gh0st.iMoodle.domain.model.pasen.PasenSubjectGrade
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -98,6 +99,10 @@ class PasenGradeCacheTest {
             dateFinish = "20/12/2026",
             isActive = true,
             idCenter = 3,
+            isFinal = true,
+            observation = "Buen trimestre",
+            tutorName = "Ana López",
+            tutorDescription = "Tutor/a",
             subjects = listOf(
                 PasenSubjectGrade(
                     name = "Acceso a datos",
@@ -105,6 +110,16 @@ class PasenGradeCacheTest {
                     average = "7,1",
                     annotation = "Buen trabajo",
                     fields = listOf("Observaciones" to "Sin incidencias"),
+                    code = "468597855",
+                    color = "2abc67",
+                    observations = listOf(
+                        PasenObservation(
+                            date = "01/12/2026",
+                            detail = "Muy bien",
+                            isTutor = false,
+                            teacher = "García",
+                        ),
+                    ),
                 ),
             ),
         )

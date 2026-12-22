@@ -6,6 +6,7 @@ import onion.gh0st.iMoodle.api.pasen.network.PasenApiException
 import onion.gh0st.iMoodle.api.pasen.network.PasenStudentInfoParser
 import onion.gh0st.iMoodle.core.Logging
 import onion.gh0st.iMoodle.data.session.UserProfileCache
+import onion.gh0st.iMoodle.domain.model.pasen.PasenTwoFactorRequiredException
 import onion.gh0st.iMoodle.domain.model.session.User
 import onion.gh0st.iMoodle.domain.repository.session.CredentialsStore
 import onion.gh0st.iMoodle.domain.repository.session.UserProfileRepository
@@ -244,6 +245,8 @@ class PasenUserProfileRepository @Inject constructor(
             val imageBytes = apiClient.getImagenAlumno(token, enrollment)
             userProfileCache.putAvatar(username, imageBytes)
         } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: PasenTwoFactorRequiredException) {
             throw exception
         } catch (exception: Exception) {
             Logging.logError(TAG, "fetchAvatar", exception)

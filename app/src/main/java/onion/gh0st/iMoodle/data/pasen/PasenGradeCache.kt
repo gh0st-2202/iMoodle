@@ -7,6 +7,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import onion.gh0st.iMoodle.domain.model.pasen.PasenConvocatoria
+import onion.gh0st.iMoodle.domain.model.pasen.PasenObservation
 import onion.gh0st.iMoodle.domain.model.pasen.PasenSubjectGrade
 import org.json.JSONArray
 import org.json.JSONObject
@@ -153,6 +154,10 @@ class PasenGradeCache @Inject constructor(
         put("dateFinish", dateFinish)
         put("isActive", isActive)
         put("idCenter", idCenter)
+        put("isFinal", isFinal)
+        putOpt("observation", observation)
+        putOpt("tutorName", tutorName)
+        putOpt("tutorDescription", tutorDescription)
         val subjectsArray = JSONArray()
         subjects.forEach { subject -> subjectsArray.put(subject.toJsonObject()) }
         put("subjects", subjectsArray)
@@ -172,6 +177,10 @@ class PasenGradeCache @Inject constructor(
         isActive = optBoolean("isActive", false),
         idCenter = optInt("idCenter", 0),
         subjects = optJSONArray("subjects")?.objects()?.map { it.toSubject() } ?: emptyList(),
+        isFinal = optBoolean("isFinal", false),
+        observation = optString("observation").takeIf { it.isNotBlank() },
+        tutorName = optString("tutorName").takeIf { it.isNotBlank() },
+        tutorDescription = optString("tutorDescription").takeIf { it.isNotBlank() },
     )
 
     /**
@@ -185,9 +194,21 @@ class PasenGradeCache @Inject constructor(
         putOpt("grade", grade)
         putOpt("average", average)
         putOpt("annotation", annotation)
+        putOpt("code", code)
+        putOpt("color", color)
         val fieldsObject = JSONObject()
         fields.forEach { (key, value) -> fieldsObject.put(key, value) }
         put("fields", fieldsObject)
+        val observationsArray = JSONArray()
+        observations.forEach { observation ->
+            observationsArray.put(JSONObject().apply {
+                putOpt("date", observation.date)
+                put("detail", observation.detail)
+                put("isTutor", observation.isTutor)
+                putOpt("teacher", observation.teacher)
+            })
+        }
+        put("observations", observationsArray)
     }
 
     /**
@@ -203,6 +224,18 @@ class PasenGradeCache @Inject constructor(
         annotation = optString("annotation").takeIf { it.isNotBlank() },
         fields = optJSONObject("fields")?.let { obj ->
             obj.keys().asSequence().map { key -> key to obj.optString(key) }.toList()
+        } ?: emptyList(),
+        code = optString("code").takeIf { it.isNotBlank() },
+        color = optString("color").takeIf { it.isNotBlank() },
+        observations = optJSONArray("observations")?.objects()?.mapNotNull { observation ->
+            val detail = observation.optString("detail").takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
+            PasenObservation(
+                date = observation.optString("date").takeIf { it.isNotBlank() },
+                detail = detail,
+                isTutor = observation.optBoolean("isTutor", false),
+                teacher = observation.optString("teacher").takeIf { it.isNotBlank() },
+            )
         } ?: emptyList(),
     )
 

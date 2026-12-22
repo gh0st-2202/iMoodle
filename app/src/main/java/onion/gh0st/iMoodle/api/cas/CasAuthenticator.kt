@@ -8,6 +8,7 @@ import okhttp3.FormBody
 import okhttp3.JavaNetCookieJar
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import onion.gh0st.iMoodle.api.moodle.auth.UriAwareCookieStore
 import onion.gh0st.iMoodle.domain.model.auth.AuthException
 import onion.gh0st.iMoodle.core.await
 import java.io.IOException
@@ -191,7 +192,7 @@ class CasAuthenticator(
      *   problema).
      */
     private suspend fun doAuthenticate(credentials: CasCredentials): CasSession {
-        val cookieManager = CookieManager(null, CookiePolicy.ACCEPT_ALL)
+        val cookieManager = CookieManager(UriAwareCookieStore(), CookiePolicy.ACCEPT_ALL)
         val sessionHttpClient = baseClient.newBuilder()
             .cookieJar(JavaNetCookieJar(cookieManager))
             .followRedirects(true)

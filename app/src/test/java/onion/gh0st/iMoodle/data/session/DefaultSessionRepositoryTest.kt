@@ -28,6 +28,7 @@ import onion.gh0st.iMoodle.domain.model.session.SessionEvent
 import onion.gh0st.iMoodle.domain.model.session.StoredSession
 import onion.gh0st.iMoodle.domain.model.session.User
 import onion.gh0st.iMoodle.domain.repository.session.AuthRepository
+import onion.gh0st.iMoodle.fakes.FakeCasCookieStore
 import onion.gh0st.iMoodle.fakes.FakeCredentialsStore
 import onion.gh0st.iMoodle.fakes.FakeLocalDataCleaner
 import onion.gh0st.iMoodle.fakes.FakeNotificationScheduler
@@ -63,13 +64,15 @@ class DefaultSessionRepositoryTest {
     private val authRepo = mockk<AuthRepository>()
     private val tokenStore = FakeTokenStore()
     private val credentialsStore = FakeCredentialsStore()
+    private val cookieStore = FakeCasCookieStore()
     private val notificationScheduler = FakeNotificationScheduler()
     private val localData = FakeLocalDataCleaner()
     private val userRepoFactory = FakeUserRepositoryFactory(Result.success(testUser))
     private val sessionFactory = MoodleSessionFactory(
-        OkHttpClient(),
-        credentialsStore,
-        AuthCookieHandover(),
+        httpClient = OkHttpClient(),
+        credentialsStore = credentialsStore,
+        cookieHandover = AuthCookieHandover(),
+        cookieStore = cookieStore,
     )
 
     private val repo = DefaultSessionRepository(
@@ -78,6 +81,7 @@ class DefaultSessionRepositoryTest {
         sessionFactory = sessionFactory,
         notificationScheduler = notificationScheduler,
         credentialsStore = credentialsStore,
+        cookieStore = cookieStore,
         userRepositoryFactory = userRepoFactory,
         localDataCleaner = localData,
     )

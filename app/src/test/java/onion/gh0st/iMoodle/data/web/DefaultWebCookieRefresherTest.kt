@@ -5,6 +5,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import onion.gh0st.iMoodle.api.moodle.auth.MoodleSessionProvider
+import onion.gh0st.iMoodle.fakes.FakeCasCookieStore
 import onion.gh0st.iMoodle.fakes.FakeCredentialsStore
 import onion.gh0st.iMoodle.fakes.FakeSessionRepository
 import onion.gh0st.iMoodle.fakes.TestSessions
@@ -25,11 +26,13 @@ class DefaultWebCookieRefresherTest {
     private val sessionRepository = FakeSessionRepository(TestSessions.active())
     private val provider = mockk<MoodleSessionProvider>()
     private val credentialsStore = FakeCredentialsStore()
+    private val cookieStore = FakeCasCookieStore()
     private val refresher = DefaultWebCookieRefresher(
         sessionRepository = sessionRepository,
         moodleSessionProvider = provider,
         credentialsStore = credentialsStore,
         httpClient = OkHttpClient(),
+        cookieStore = cookieStore,
     )
 
     @Test

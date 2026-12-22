@@ -15,6 +15,7 @@ import onion.gh0st.iMoodle.R
 import onion.gh0st.iMoodle.core.Logging
 import onion.gh0st.iMoodle.core.runCatchingCancellable
 import onion.gh0st.iMoodle.domain.usecase.schedule.GetSchedule
+import onion.gh0st.iMoodle.ui.common.PasenTwoFactorController
 import java.util.Calendar
 import javax.inject.Inject
 
@@ -44,6 +45,9 @@ sealed interface ScheduleUiEvent {
      * @property messageResId ID del recurso de string.
      */
     data class ShowError(@param:StringRes val messageResId: Int) : ScheduleUiEvent
+
+    /** El código de doble factor no era válido o falló el envío. */
+    data object ShowTwoFactorError : ScheduleUiEvent
 }
 
 /**
@@ -71,11 +75,19 @@ sealed interface ScheduleUiEvent {
  * `hashCode`, para evitar colisiones cuando hay pocas asignaturas.
  *
  * @param getSchedule Caso de uso con caché por usuario.
+ * @param twoFactor Controlador del diálogo de doble factor de iPasen.
  */
 @HiltViewModel
 class ScheduleViewModel @Inject constructor(
     private val getSchedule: GetSchedule,
+    private val twoFactor: PasenTwoFactorController,
 ) : ViewModel() {
+
+    /** Desafío de doble factor pendiente, si iPasen lo pide. */
+    val twoFactorChallenge = twoFactor.challenge
+
+    /** `true` mientras se envía el código de doble factor. */
+    val isSubmittingTwoFactor = twoFactor.isSubmitting
 
     /** Estado interno de la pantalla. */
     private val _state = MutableStateFlow(ScheduleUiState())
@@ -109,6 +121,23 @@ class ScheduleViewModel @Inject constructor(
      * Desde el pull-to-refresh del Fragment.
      */
     fun refresh() = loadSchedule(forceRefresh = true)
+
+    /**
+     * Envía el código de doble factor y recarga el horario.
+     *
+     * @param code Código introducido por el usuario.
+     * @param trustDevice `true` si marcó «confiar en este dispositivo».
+     */
+    fun submitTwoFactor(code: String, trustDevice: Boolean) = viewModelScope.launch {
+        if (twoFactor.submit(code, trustDevice)) {
+            loadSchedule(forceRefresh = true)
+        } else {
+            _events.send(ScheduleUiEvent.ShowTwoFactorError)
+        }
+    }
+
+    /** Descarta el desafío de doble factor pendiente. */
+    fun cancelTwoFactor() = twoFactor.cancel()
 
     /**
      * Filtra la lista por día.
@@ -190,12 +219,13 @@ class ScheduleViewModel @Inject constructor(
                 }
             }
             .onFailure { exception ->
+                _state.update { it.copy(isLoading = false) }
+                if (twoFactor.handleFailure(exception)) return@onFailure
                 Logging.logError(
                     TAG,
                     "loadSchedule(forceRefresh=$forceRefresh)",
                     exception,
                 )
-                _state.update { it.copy(isLoading = false) }
                 _events.send(ScheduleUiEvent.ShowError(R.string.error_schedule_load))
             }
     }

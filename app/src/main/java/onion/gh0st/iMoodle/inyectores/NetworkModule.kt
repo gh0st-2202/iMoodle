@@ -1,15 +1,17 @@
 package onion.gh0st.iMoodle.inyectores
 
 import android.content.Context
-import android.os.Build
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import okhttp3.OkHttpClient
+import onion.gh0st.iMoodle.api.pasen.config.DefaultPasenUserAgentProvider
 import onion.gh0st.iMoodle.api.pasen.config.PasenConfig
 import onion.gh0st.iMoodle.api.pasen.network.PasenApiClient
+import onion.gh0st.iMoodle.api.pasen.network.PasenAuthSession
+import onion.gh0st.iMoodle.api.playstore.PlayStoreApiClient
 import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 
@@ -20,8 +22,13 @@ import javax.inject.Singleton
  *
  * - **`OkHttpClient`**: el cliente HTTP global que usa toda la app
  *   para hacer peticiones (CAS, Moodle, Pasen).
+ * - **`PlayStoreApiClient`**: lee la versión publicada de iPasen en la
+ *   ficha de Google Play.
+ * - **`DefaultPasenUserAgentProvider`**: resuelve la versión que se
+ *   anuncia en el `User-Agent` de Pasen (Google Play + validación en
+ *   Séneca, con la versión del código como respaldo).
  * - **`PasenApiClient`**: el cliente específico para la API de Pasen,
- *   construido a partir del anterior.
+ *   construido a partir de los anteriores.
  *
  * ## Por qué vive en `SingletonComponent`
  *
@@ -95,6 +102,45 @@ object NetworkModule {
         .build()
 
     /**
+     * Crea el cliente de la ficha pública de Google Play.
+     *
+     * Se usa para leer la última versión publicada de iPasen. Comparte
+     * el `OkHttpClient` global para reutilizar conexiones.
+     *
+     * @param okHttpClient Cliente HTTP base.
+     * @return El cliente de Google Play.
+     */
+    @Provides
+    @Singleton
+    fun providePlayStoreApiClient(okHttpClient: OkHttpClient): PlayStoreApiClient =
+        PlayStoreApiClient(httpClient = okHttpClient)
+
+    /**
+     * Crea el resolvedor del `User-Agent` de iPasen.
+     *
+     * Consulta Google Play, valida la versión con Séneca y la guarda en
+     * preferencias. Cuando no puede actualizarla, usa la versión de
+     * referencia de [PasenConfig].
+     *
+     * @param context Contexto de aplicación para leer la densidad y
+     *   guardar la versión.
+     * @param okHttpClient Cliente HTTP compartido para la validación.
+     * @param playStoreApiClient Cliente de la ficha de Google Play.
+     * @return El proveedor de la cabecera.
+     */
+    @Provides
+    @Singleton
+    fun providePasenUserAgentProvider(
+        @ApplicationContext context: Context,
+        okHttpClient: OkHttpClient,
+        playStoreApiClient: PlayStoreApiClient,
+    ): DefaultPasenUserAgentProvider = DefaultPasenUserAgentProvider(
+        context = context,
+        httpClient = okHttpClient,
+        playStoreApiClient = playStoreApiClient,
+    )
+
+    /**
      * Crea el cliente de la API de Pasen.
      *
      * ## Qué hace
@@ -115,26 +161,24 @@ object NetworkModule {
      *
      * El APK construye el `User-Agent` con los datos reales del
      * dispositivo (`Build.MANUFACTURER`, `Build.MODEL`,
-     * `Build.VERSION.RELEASE` y la densidad de pantalla). Aquí se hace
-     * lo mismo para que las rutas que lo exigen (login, versión) se
-     * comporten igual que la app oficial.
+     * `Build.VERSION.RELEASE` y la densidad de pantalla). La versión
+     * la resuelve [DefaultPasenUserAgentProvider] consultando Google
+     * Play para no quedarse en la versión con la que se compiló la app.
      *
      * @param okHttpClient Cliente HTTP base.
-     * @param context Contexto de aplicación para leer la densidad.
+     * @param authSession Estado de autenticación compartido de iPasen.
+     * @param userAgentProvider Fuente de la cabecera `User-Agent`.
      * @return El cliente de Pasen.
      */
     @Provides
     @Singleton
     fun providePasenApiClient(
         okHttpClient: OkHttpClient,
-        @ApplicationContext context: Context,
+        authSession: PasenAuthSession,
+        userAgentProvider: DefaultPasenUserAgentProvider,
     ): PasenApiClient = PasenApiClient(
         client = okHttpClient,
-        userAgent = PasenConfig.userAgent(
-            manufacturer = Build.MANUFACTURER,
-            model = Build.MODEL,
-            androidRelease = Build.VERSION.RELEASE,
-            density = context.resources.displayMetrics.density,
-        ),
+        userAgentProvider = userAgentProvider,
+        authSession = authSession,
     )
 }

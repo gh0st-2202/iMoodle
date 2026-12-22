@@ -181,6 +181,11 @@ Ejemplo:
 iPasen/12.10.3(Xiaomi-M2101K6G;ANDROID 13;Scale/2.75)
 ```
 
+> **Versión dinámica:** iMoodle consulta la ficha de iPasen en Google
+> Play y valida la versión contra `GET /generales/version` antes de
+> usarla. Si no puede actualizarla, cae a `12.10.3` (valor de
+> referencia). Ver `api/playstore/README.md`.
+
 No hay `Accept` ni `Content-Type` globales en el interceptor. Cada petición los pone según su tipo:
 
 - Login: `application/x-www-form-urlencoded`.
