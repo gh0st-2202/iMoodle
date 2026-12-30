@@ -2,12 +2,11 @@ package onion.gh0st.iMoodle.api.moodle.repository
 
 import onion.gh0st.iMoodle.api.moodle.network.MoodleApiClient
 import onion.gh0st.iMoodle.api.moodle.network.MoodleParams
-import onion.gh0st.iMoodle.api.moodle.network.appendMoodleToken
+import onion.gh0st.iMoodle.api.moodle.network.canonicalMoodleFileUrl
 import onion.gh0st.iMoodle.data.session.UserCache
 import onion.gh0st.iMoodle.domain.model.session.User
 import onion.gh0st.iMoodle.domain.repository.session.UserRepository
 import org.json.JSONObject
-import java.net.URI
 
 /**
  * Implementación real de [UserRepository] sobre la API REST de
@@ -37,9 +36,10 @@ import java.net.URI
  *
  * ## Sobre la imagen de perfil
  *
- * Moodle devuelve la URL del avatar del usuario sin token. Aquí se
- * reescribe a un endpoint que sí lo acepta y se le añade el token,
- * para que Coil pueda cargarla.
+ * Moodle devuelve la URL del avatar del usuario apuntando a
+ * `pluginfile.php`. Aquí se normaliza a una URL canónica sin token
+ * (convirtiendo `/webservice/pluginfile.php` si hiciera falta), para
+ * que Coil la cargue con las cookies de la sesión activa.
  *
  * @param api Cliente REST de Moodle ya configurado con el token de
  *   la sesión.
@@ -106,26 +106,21 @@ class MoodleUserRepository(
      * ## Qué devuelve Moodle por defecto
      *
      * Moodle devuelve `userpictureurl` como una URL de
-     * `pluginfile.php` sin token. Esa URL no sirve para cargar la
-     * imagen desde la app, porque el servidor exige token.
+     * `pluginfile.php`, a veces relativa y a veces apuntando al
+     * endpoint `/webservice/pluginfile.php`. La descarga se autentica
+     * con las cookies de la sesión activa, no con el token en la URL.
      *
      * ## Cómo se transforma
      *
-     * Hay dos casos:
+     * Primero se convierte en absoluta usando la base de Moodle si hace
+     * falta. Después se aplica [canonicalMoodleFileUrl] limitado al host
+     * de Moodle: quita cualquier `token` de la query y convierte
+     * `/webservice/pluginfile.php` en `/pluginfile.php`.
      *
-     * 1. **URL con context ID** (`/pluginfile.php/123/...`): se
-     *    reescribe al endpoint de Web Services
-     *    (`/webservice/pluginfile.php/123/user/icon/f1`) y se le
-     *    añade el token. Ese endpoint sí acepta token.
-     * 2. **URL sin context ID**: se reescribe `pluginfile.php` →
-     *    `webservice/pluginfile.php` y se añade el token.
+     * ## Seguridad
      *
-     * ## Seguridad: solo se añade el token al host de Moodle
-     *
-     * El `wstoken` es una credencial de sesión. Si `userpictureurl`
-     * apunta a un host externo (un CDN, por ejemplo), se devuelve la
-     * URL **sin** token. La comprobación se hace con la autoridad
-     * completa de la URL para evitar el truco `host.es@evil.com`.
+     * Si `userpictureurl` apunta a un host externo (un CDN, por
+     * ejemplo), [canonicalMoodleFileUrl] la devuelve sin tocar.
      *
      * ## Cuándo devuelve `null`
      *
@@ -133,41 +128,22 @@ class MoodleUserRepository(
      * En ese caso, la UI muestra un placeholder con las iniciales.
      *
      * @param rawUrl `userpictureurl` tal cual la envía Moodle.
-     * @return URL con token, o `null` si la entrada está vacía.
+     * @return URL canónica sin token, o `null` si la entrada está vacía.
      */
     private fun resolveProfileImageUrl(rawUrl: String): String? {
         if (rawUrl.isBlank()) return null
-        val currentToken = api.token.value
         val moodleBaseUrl = api.config.moodleBase
         val moodleHost = api.config.moodleHost
 
         /*
-         * `userpictureurl` puede ser absoluta o relativa. Si es
-         * absoluta y apunta a otro host (un CDN, un dominio externo),
-         * se devuelve sin token: el `wstoken` es una credencial de
-         * sesión y no debe salir del servidor de Moodle.
+         * `userpictureurl` puede ser absoluta o relativa. Las relativas
+         * se resuelven contra la base de Moodle antes de canonicalizar.
          */
         val absoluteUrl = when {
             rawUrl.startsWith("http://") || rawUrl.startsWith("https://") -> rawUrl
             rawUrl.startsWith("/") -> "$moodleBaseUrl$rawUrl"
             else -> "$moodleBaseUrl/$rawUrl"
         }
-        val rawAuthority = runCatching { URI(absoluteUrl).rawAuthority }.getOrNull()
-        if (rawAuthority != null && !rawAuthority.equals(moodleHost, ignoreCase = true)) {
-            return absoluteUrl
-        }
-
-        val contextId = Regex("/pluginfile\\.php/(\\d+)/")
-            .find(absoluteUrl)
-            ?.groupValues
-            ?.get(1)
-        return if (contextId != null) {
-            "$moodleBaseUrl/webservice/pluginfile.php/$contextId/user/icon/f1"
-                .appendMoodleToken(currentToken, moodleHost)
-        } else {
-            absoluteUrl
-                .replace("pluginfile.php", "webservice/pluginfile.php")
-                .appendMoodleToken(currentToken, moodleHost)
-        }
+        return absoluteUrl.canonicalMoodleFileUrl(moodleHost)
     }
 }

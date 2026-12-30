@@ -2,14 +2,23 @@
 <!--
     Reglas de backup en la nube y transferencia entre dispositivos (Android 12+).
     Ver backup_rules.xml para el motivo de las exclusiones.
+
+    Se excluyen file y external porque pueden contener descargas de cursos con
+    material académico o personal del alumno. Aunque la app declara
+    android:allowBackup="false", se mantienen las exclusiones como defensa en
+    profundidad para copias en la nube y transferencias entre dispositivos.
 -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="." />
         <exclude domain="database" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="external" path="." />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="." />
         <exclude domain="database" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="external" path="." />
     </device-transfer>
 </data-extraction-rules>

@@ -3,13 +3,15 @@ package onion.gh0st.iMoodle.data.files
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.test.runTest
-import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import onion.gh0st.iMoodle.api.moodle.auth.MoodleSessionProvider
+import onion.gh0st.iMoodle.api.moodle.network.MoodleSession
 import onion.gh0st.iMoodle.domain.model.course.CourseExportException
 import onion.gh0st.iMoodle.domain.model.course.CourseExportNode
 import onion.gh0st.iMoodle.domain.model.course.CourseExportPlan
 import onion.gh0st.iMoodle.domain.model.course.CourseExportProgress
+import onion.gh0st.iMoodle.fakes.TestSessions
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -36,7 +38,13 @@ class AndroidCourseArchiveWriterTest {
     fun setUp() {
         server = MockWebServer()
         server.start()
-        writer = AndroidCourseArchiveWriter(OkHttpClient(), context)
+        val session = TestSessions.moodle()
+        writer = AndroidCourseArchiveWriter(
+            sessionProvider = object : MoodleSessionProvider {
+                override fun currentSession(): MoodleSession = session
+            },
+            context = context,
+        )
     }
 
     @After

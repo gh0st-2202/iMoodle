@@ -62,6 +62,16 @@ internal object NotificationContract {
     const val UPDATES_CHANNEL_ID = "content_updates_channel"
 
     /**
+     * Canal de notificaciones de descargas de archivos.
+     *
+     * Muestra el progreso y el resultado de las descargas guardadas en
+     * Descargas. Se mantiene separado del canal de novedades y del de
+     * recordatorios para que el usuario pueda gestionarlo de forma
+     * independiente.
+     */
+    const val DOWNLOADS_CHANNEL_ID = "file_downloads_channel"
+
+    /**
      * Tipo de evento del calendario que genera recordatorios.
      *
      * ## Por qué solo `assign`

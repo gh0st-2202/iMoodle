@@ -25,12 +25,16 @@ class WebViewCookieSyncTest {
     private val cookieManager = mockk<CookieManager>(relaxed = true)
     private val webView = mockk<WebView>(relaxed = true)
     private lateinit var lastCookie: String
+    private val callOrder = mutableListOf<String>()
 
     private fun prepareCookieCallbacks() {
-        every { cookieManager.removeSessionCookies(any()) } answers {
+        callOrder.clear()
+        every { cookieManager.removeAllCookies(any()) } answers {
+            callOrder += "removeAllCookies"
             firstArg<ValueCallback<Boolean>>().onReceiveValue(true)
         }
         every { cookieManager.setCookie(any(), any(), any()) } answers {
+            callOrder += "setCookie"
             lastCookie = secondArg()
             thirdArg<ValueCallback<Boolean>>().onReceiveValue(true)
         }
@@ -94,11 +98,34 @@ class WebViewCookieSyncTest {
     }
 
     @Test
-    fun `an empty list only prepares third party cookies`() = runTest {
+    fun `cookies from previous sessions are removed before injecting current ones`() = runTest {
+        prepareCookieCallbacks()
+        val cookie = WebCookie(
+            name = "MoodleSession",
+            value = "actual",
+            domain = "moodle.example.com",
+            path = "/",
+            secure = true,
+            httpOnly = true,
+        )
+
+        WebViewCookieSync.sync(cookieManager, webView, listOf(cookie), "https://fallback")
+
+        assertEquals(listOf("removeAllCookies", "setCookie"), callOrder)
+        verify(exactly = 1) { cookieManager.removeAllCookies(any()) }
+        verify(exactly = 0) { cookieManager.removeSessionCookies(any()) }
+    }
+
+    @Test
+    fun `an empty list still cleans cookies and disables third party cookies`() = runTest {
+        prepareCookieCallbacks()
+
         WebViewCookieSync.sync(cookieManager, webView, emptyList(), "https://fallback")
 
         verify { cookieManager.setAcceptCookie(true) }
-        verify { cookieManager.setAcceptThirdPartyCookies(webView, true) }
+        verify { cookieManager.setAcceptThirdPartyCookies(webView, false) }
+        verify(exactly = 1) { cookieManager.removeAllCookies(any()) }
+        verify(exactly = 1) { cookieManager.flush() }
         verify(exactly = 0) { cookieManager.setCookie(any(), any(), any()) }
     }
 }

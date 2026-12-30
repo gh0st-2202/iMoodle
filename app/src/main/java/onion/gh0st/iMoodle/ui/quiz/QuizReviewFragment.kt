@@ -1,10 +1,12 @@
 package onion.gh0st.iMoodle.ui.quiz
 
 import android.annotation.SuppressLint
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.core.view.isVisible
@@ -129,6 +131,12 @@ class QuizReviewFragment : Fragment(R.layout.fragment_quiz_review) {
     private fun configureWebView(binding: FragmentQuizReviewBinding) =
         binding.webviewQuizReview.apply {
             settings.javaScriptEnabled = false
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                settings.safeBrowsingEnabled = true
+            }
             settings.loadWithOverviewMode = true
             settings.useWideViewPort = true
             webViewClient = object : WebViewClient() {
@@ -192,12 +200,18 @@ class QuizReviewFragment : Fragment(R.layout.fragment_quiz_review) {
     private fun renderReview(binding: FragmentQuizReviewBinding, review: QuizReview) {
         viewLifecycleOwner.lifecycleScope.launch {
             val session = viewModel.webSession
-            val baseUrl = "https://${session?.moodleHost ?: Defaults.MOODLE_HOST}/"
+            val baseUrl = session?.moodleBase?.let { base ->
+                if (base.endsWith("/")) base else "$base/"
+            } ?: "https://${Defaults.MOODLE_HOST}/"
             WebViewCookieSync.sync(
                 cookieManager = CookieManager.getInstance(),
                 webView = binding.webviewQuizReview,
                 cookies = session?.cookies.orEmpty(),
                 fallbackUrl = baseUrl,
+            )
+            CookieManager.getInstance().setAcceptThirdPartyCookies(
+                binding.webviewQuizReview,
+                false,
             )
             binding.webviewQuizReview.loadDataWithBaseURL(
                 baseUrl,
@@ -219,12 +233,14 @@ class QuizReviewFragment : Fragment(R.layout.fragment_quiz_review) {
         val bootstrap = QuizHtmlStyles.bootstrapCss(requireContext())
         val additionalData = review.additionalData.joinToString(separator = "\n") { block ->
             buildString {
-                if (block.title.isNotBlank()) append("<h2>${block.title}</h2>")
-                append(block.content)
+                if (block.title.isNotBlank()) {
+                    append("<h2>${QuizHtmlSanitizer.escapeBlockTitle(block.title)}</h2>")
+                }
+                append(QuizHtmlSanitizer.sanitizeBlockContent(block.content))
             }
         }
         val questions = review.questions.joinToString(separator = "\n") { question ->
-            stripQuestionFlag(question.html)
+            QuizHtmlSanitizer.sanitizeQuestionHtml(stripQuestionFlag(question.html))
         }
         return """
             <!DOCTYPE html>

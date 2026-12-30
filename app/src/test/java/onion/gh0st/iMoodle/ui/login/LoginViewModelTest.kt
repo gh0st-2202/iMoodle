@@ -49,10 +49,12 @@ class LoginViewModelTest {
      *
      * @return El ViewModel listo para probar.
      */
-    private fun createViewModel() = LoginViewModel(
+    private fun createViewModel(
+        biometricLockRepository: FakeBiometricLockRepository = FakeBiometricLockRepository(),
+    ) = LoginViewModel(
         performLogin = Login(sessionRepo),
         autoLogin = TryAutoLogin(sessionRepo),
-        biometricLockRepository = FakeBiometricLockRepository(),
+        biometricLockRepository = biometricLockRepository,
     )
 
     @Test
@@ -111,6 +113,34 @@ class LoginViewModelTest {
             assertEquals(R.string.toast_welcome_back, toast.messageRes)
             assertTrue("Nombre inesperado: ${toast.formatArg}", toast.formatArg?.contains("Lucía") == true)
             assertEquals(LoginEvent.NavigateToMain, awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `biometric not available keeps session blocked and does not navigate`() = runTest {
+        val biometricLockRepository = FakeBiometricLockRepository().apply {
+            setBiometricLockEnabled(true)
+        }
+        sessionRepo.autoLoginResult = Result.success(
+            TestSessions.active(TestSessions.user(firstname = "Lucía")),
+        )
+        val viewModel = createViewModel(biometricLockRepository)
+
+        viewModel.events.test {
+            assertEquals(LoginEvent.RequestBiometricAuth, awaitItem())
+
+            viewModel.onBiometricNotAvailable()
+
+            assertEquals(LoginEvent.BiometricUnavailable, awaitItem())
+            expectNoEvents()
+            assertFalse(viewModel.uiState.value.isLoading)
+            assertTrue(viewModel.uiState.value.showBiometricRetry)
+
+            // La sesión pendiente sigue bloqueada: se puede reintentar, pero
+            // no se ha publicado ni navegado a MainActivity.
+            viewModel.retryBiometricAuth()
+            assertEquals(LoginEvent.RequestBiometricAuth, awaitItem())
             cancelAndIgnoreRemainingEvents()
         }
     }

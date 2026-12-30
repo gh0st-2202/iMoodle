@@ -102,6 +102,14 @@ sealed interface LoginEvent {
      * el auto-login pendiente.
      */
     data object RequestBiometricAuth : LoginEvent
+
+    /**
+     * La autenticación biométrica no está disponible en el dispositivo.
+     *
+     * La sesión pendiente sigue bloqueada hasta que el usuario decida
+     * reintentar, usar credenciales o cerrar sesión.
+     */
+    data object BiometricUnavailable : LoginEvent
 }
 
 /**
@@ -189,6 +197,9 @@ class LoginViewModel @Inject constructor(
     /** Sesión recuperada pendiente de confirmación biométrica. */
     private var pendingBiometricSession: ActiveSession? = null
 
+    /** Evita iniciar otra autenticación mientras se está cerrando sesión. */
+    private var isBiometricLogoutInProgress = false
+
     /**
      * Bloque de inicialización. Se ejecuta al construir el
      * ViewModel.
@@ -263,7 +274,7 @@ class LoginViewModel @Inject constructor(
      *   "reintentar".
      */
     fun attemptAutoLogin() {
-        if (authJob?.isActive == true) return
+        if (isBiometricLogoutInProgress || authJob?.isActive == true) return
 
         authJob = viewModelScope.launch {
             setLoading()
@@ -301,7 +312,7 @@ class LoginViewModel @Inject constructor(
      * @param pass Contraseña del usuario.
      */
     fun login(provincia: Provincia, user: String, pass: String) {
-        if (authJob?.isActive == true) return
+        if (isBiometricLogoutInProgress || authJob?.isActive == true) return
 
         pendingBiometricSession = null
         hasInput = true
@@ -316,23 +327,62 @@ class LoginViewModel @Inject constructor(
     // --- Callbacks biométricos ---
 
     fun onBiometricSuccess() {
+        if (isBiometricLogoutInProgress) return
         val session = pendingBiometricSession ?: return
         pendingBiometricSession = null
         viewModelScope.launch { onSessionReady(session) }
     }
 
+    /**
+     * Mantiene la sesión pendiente bloqueada y avisa a la UI para ofrecer
+     * reintentar, usar credenciales o cerrar sesión.
+     */
     fun onBiometricNotAvailable() {
-        onBiometricSuccess()
+        if (pendingBiometricSession == null || isBiometricLogoutInProgress) return
+        stopLoading()
+        _uiState.update { it.copy(showBiometricRetry = true) }
+        viewModelScope.launch { _events.send(LoginEvent.BiometricUnavailable) }
     }
 
     fun onBiometricCancelled() {
+        if (isBiometricLogoutInProgress) return
         stopLoading()
         _uiState.update { it.copy(showBiometricRetry = pendingBiometricSession != null) }
     }
 
     fun retryBiometricAuth() {
-        if (pendingBiometricSession == null) return
+        if (pendingBiometricSession == null || isBiometricLogoutInProgress) return
         viewModelScope.launch { _events.send(LoginEvent.RequestBiometricAuth) }
+    }
+
+    /** Descarta la sesión biométrica pendiente para continuar con el login normal. */
+    fun useCredentialsForLogin() {
+        if (isBiometricLogoutInProgress) return
+        pendingBiometricSession = null
+        _uiState.update { it.copy(showBiometricRetry = false) }
+        stopLoading()
+    }
+
+    /** Bloquea la UI mientras la Activity ejecuta el logout normal. */
+    fun beginBiometricLogout() {
+        pendingBiometricSession = null
+        isBiometricLogoutInProgress = true
+        _uiState.update {
+            it.copy(
+                isLoading = true,
+                isButtonEnabled = false,
+                buttonAlpha = 0.5f,
+                buttonTextResId = R.string.action_login,
+                showBiometricRetry = false,
+            )
+        }
+    }
+
+    /** Reactiva el formulario cuando termina el logout. */
+    fun finishBiometricLogout() {
+        isBiometricLogoutInProgress = false
+        _uiState.update { it.copy(showBiometricRetry = false) }
+        stopLoading()
     }
 
     // --- Métodos internos ---

@@ -27,11 +27,19 @@ import kotlin.coroutines.resume
 internal object WebViewCookieSync {
 
     /**
-     * Copia las cookies al `WebView` y espera a que Chromium las
-     * acepte.
+     * Sustituye las cookies del `WebView` por las de la sesión actual.
+     *
+     * ## Orden de las operaciones
+     *
+     * Primero se eliminan **todas** las cookies existentes con
+     * `removeAllCookies`, incluso cuando [cookies] viene vacía. Después
+     * se inyectan las cookies recibidas y se hace `flush`. Como la
+     * inyección ocurre justo después de la limpieza, tras
+     * `removeAllCookies` + `setCookie` solo quedan las cookies de la
+     * sesión actual y no las de una cuenta o sesión anterior.
      *
      * @param cookieManager Gestor de cookies del `WebView`.
-     * @param webView Vista web que recibirá las cookies de terceros.
+     * @param webView Vista web a la que se asocian las cookies.
      * @param cookies Cookies de la sesión.
      * @param fallbackUrl URL de respaldo para cookies sin dominio.
      */
@@ -42,13 +50,15 @@ internal object WebViewCookieSync {
         fallbackUrl: String,
     ) {
         cookieManager.setAcceptCookie(true)
-        cookieManager.setAcceptThirdPartyCookies(webView, true)
-
-        if (cookies.isEmpty()) return
+        cookieManager.setAcceptThirdPartyCookies(webView, false)
 
         @Suppress("DEPRECATION")
         cookieManager.removeExpiredCookie()
-        cookieManager.removeSessionCookiesAwait()
+        cookieManager.removeAllCookiesAwait()
+        cookieManager.flush()
+
+        if (cookies.isEmpty()) return
+
         cookies.forEach { cookie ->
             val cookieBaseUrl = cookie.domain
                 ?.trimStart('.')
@@ -60,10 +70,10 @@ internal object WebViewCookieSync {
         cookieManager.flush()
     }
 
-    /** Versión suspendida de `removeSessionCookies`. */
-    private suspend fun CookieManager.removeSessionCookiesAwait(): Boolean =
+    /** Versión suspendida de `removeAllCookies`. */
+    private suspend fun CookieManager.removeAllCookiesAwait(): Boolean =
         suspendCancellableCoroutine { continuation ->
-            removeSessionCookies { removed ->
+            removeAllCookies { removed ->
                 if (continuation.isActive) continuation.resume(removed)
             }
         }

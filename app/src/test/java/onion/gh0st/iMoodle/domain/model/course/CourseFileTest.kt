@@ -61,7 +61,7 @@ class CourseFileTest {
 
     private fun file(name: String, mimeType: String?): CourseFile = CourseFile(
         fileName = name,
-        fileUrl = "https://example.com/$name?token=x",
+        fileUrl = "https://example.com/$name",
         fileSize = 1024,
         mimeType = mimeType,
         timeModified = 0,

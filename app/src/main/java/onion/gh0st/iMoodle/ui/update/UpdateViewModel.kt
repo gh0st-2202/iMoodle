@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import onion.gh0st.iMoodle.core.Logging
 import onion.gh0st.iMoodle.domain.model.update.AppUpdate
+import onion.gh0st.iMoodle.domain.repository.update.ApkInstallResult
 import onion.gh0st.iMoodle.domain.usecase.update.CheckForUpdates
 import onion.gh0st.iMoodle.domain.usecase.update.DownloadUpdate
 import onion.gh0st.iMoodle.domain.usecase.update.InstallApk
@@ -94,7 +95,8 @@ class UpdateViewModel @Inject constructor(
      * Retira el aviso, emite [UpdateEvent.DownloadStarted] y, al
      * terminar, lanza [InstallApk]. Si la descarga falla emite
      * [UpdateEvent.DownloadFailed]; si el sistema no puede abrir el
-     * instalador, [UpdateEvent.InstallFailed].
+     * instalador, [UpdateEvent.InstallFailed]; si el APK es rechazado
+     * por su firma, [UpdateEvent.InstallRejected].
      *
      * @param update Actualización que el usuario ha aceptado.
      */
@@ -105,7 +107,13 @@ class UpdateViewModel @Inject constructor(
             _events.send(UpdateEvent.DownloadStarted)
             downloadUpdate(update)
                 .onSuccess { apkFile ->
-                    if (!installApk(apkFile)) _events.send(UpdateEvent.InstallFailed)
+                    when (val result = installApk(apkFile)) {
+                        ApkInstallResult.Opened -> Unit
+                        ApkInstallResult.NoInstaller ->
+                            _events.send(UpdateEvent.InstallFailed)
+                        is ApkInstallResult.Rejected ->
+                            _events.send(UpdateEvent.InstallRejected(result.message))
+                    }
                 }
                 .onFailure { exception ->
                     Logging.logError(TAG, "downloadUpdate", exception)
@@ -133,6 +141,14 @@ sealed interface UpdateEvent {
      * que la instalación no se pudo lanzar.
      */
     data object InstallFailed : UpdateEvent
+
+    /**
+     * El APK descargado no superó la verificación previa a la
+     * instalación (firma distinta a la de la app instalada).
+     *
+     * @property message Explicación legible para mostrar al usuario.
+     */
+    data class InstallRejected(val message: String) : UpdateEvent
 
     /** La descarga ha fallado (la UI muestra un mensaje de error). */
     data object DownloadFailed : UpdateEvent

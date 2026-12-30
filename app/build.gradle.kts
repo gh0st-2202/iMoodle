@@ -71,11 +71,14 @@ dependencies {
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.android.compiler)
+    implementation(libs.hilt.work)
+    ksp(libs.hilt.compiler)
 
     implementation(libs.coil.core)
     implementation(libs.coil.network.okhttp)
     implementation(libs.coil.svg)
     implementation(libs.markwon.core)
+    implementation(libs.jsoup)
     implementation(libs.okhttp)
     implementation(libs.okhttp.urlconnection)
 

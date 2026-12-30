@@ -36,6 +36,7 @@ import onion.gh0st.iMoodle.ui.web.WebLinks
 import onion.gh0st.iMoodle.ui.common.applyImeBottomInset
 import onion.gh0st.iMoodle.ui.common.applySystemBarsInsets
 import onion.gh0st.iMoodle.ui.common.resolveColorAttr
+import onion.gh0st.iMoodle.ui.common.setModuleIcon
 import onion.gh0st.iMoodle.ui.common.showToast
 import onion.gh0st.iMoodle.ui.common.tintOverflowIcon
 import onion.gh0st.iMoodle.ui.files.CourseFileActionDialog
@@ -597,7 +598,7 @@ class AssignmentDetailFragment : Fragment(R.layout.fragment_assignment_detail) {
         val item = ItemFileBinding.inflate(LayoutInflater.from(requireContext()), container, false)
         item.txtFileName.text = file.fileName
         item.txtFileSize.text = FormatUtils.formatFileSize(file.fileSize)
-        item.imgFileIcon.setImageResource(file.listIconRes())
+        item.imgFileIcon.setModuleIcon(file.listIconRes())
         item.root.setOnClickListener { openFile(file) }
         container.addView(item.root)
     }

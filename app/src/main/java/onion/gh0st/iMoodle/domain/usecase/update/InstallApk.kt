@@ -1,5 +1,6 @@
 package onion.gh0st.iMoodle.domain.usecase.update
 
+import onion.gh0st.iMoodle.domain.repository.update.ApkInstallResult
 import onion.gh0st.iMoodle.domain.repository.update.ApkInstaller
 import java.io.File
 import javax.inject.Inject
@@ -9,16 +10,16 @@ import javax.inject.Inject
  *
  * ## Qué hace
  *
- * Delega en [ApkInstaller], que entrega el archivo al instalador de
+ * Delega en [ApkInstaller], que verifica la firma del APK y, si
+ * coincide con la de la app instalada, lo entrega al instalador de
  * paquetes de Android. Es el último paso del ciclo de actualización:
  * `CheckForUpdates` → `DownloadUpdate` → `InstallApk`.
  *
  * ## Por qué no captura errores
  *
- * Porque la única respuesta posible es "se pudo abrir" o "no se pudo
- * abrir". El contrato devuelve un `Boolean` en lugar de lanzar, así
- * que el ViewModel puede emitir un aviso sin envolver la llamada en
- * `try/catch`.
+ * Porque el contrato devuelve un [ApkInstallResult] en lugar de
+ * lanzar, así que el ViewModel puede emitir un aviso sin envolver la
+ * llamada en `try/catch`.
  *
  * ## Quién lo llama
  *
@@ -35,8 +36,7 @@ class InstallApk @Inject constructor(
      * Abre el instalador con el APK indicado.
      *
      * @param apkFile APK descargado y listo para instalar.
-     * @return `true` si el instalador se abrió; `false` si no hay
-     *   ninguna app capaz de instalarlo.
+     * @return El resultado de la verificación y apertura del instalador.
      */
-    operator fun invoke(apkFile: File): Boolean = apkInstaller.install(apkFile)
+    operator fun invoke(apkFile: File): ApkInstallResult = apkInstaller.install(apkFile)
 }

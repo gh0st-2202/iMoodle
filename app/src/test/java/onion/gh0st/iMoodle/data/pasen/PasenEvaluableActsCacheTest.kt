@@ -3,7 +3,9 @@ package onion.gh0st.iMoodle.data.pasen
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.test.runTest
+import onion.gh0st.iMoodle.data.auth.KeystoreCipher
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -11,6 +13,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import javax.crypto.KeyGenerator
 
 /**
  * Tests de [PasenEvaluableActsCache].
@@ -22,7 +25,10 @@ import org.robolectric.RobolectricTestRunner
 class PasenEvaluableActsCacheTest {
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val cache = PasenEvaluableActsCache(context)
+    private val cipher = KeystoreCipher(
+        KeyGenerator.getInstance("AES").apply { init(256) }.generateKey(),
+    )
+    private val cache = PasenEvaluableActsCache(context, cipher)
 
     @Before
     fun setUp() = runTest {
@@ -47,7 +53,7 @@ class PasenEvaluableActsCacheTest {
     fun `a new instance reads the cache from disk`() = runTest {
         cache.put("12345678Z", RAW_JSON)
 
-        val freshCache = PasenEvaluableActsCache(context)
+        val freshCache = PasenEvaluableActsCache(context, cipher)
 
         assertEquals(RAW_JSON, freshCache.get("12345678Z")?.rawJson)
     }
@@ -72,6 +78,27 @@ class PasenEvaluableActsCacheTest {
 
         assertNull(cache.get("ana"))
         assertNull(cache.get("juan"))
+    }
+
+    @Test
+    fun `evaluable acts are encrypted and the username is not stored in clear`() = runTest {
+        cache.put("12345678Z", RAW_JSON)
+
+        val prefs = context.getSharedPreferences(
+            "imoodle_pasen_evaluable_acts_cache_v2",
+            Context.MODE_PRIVATE,
+        )
+        val entries = prefs.all.entries
+
+        assertEquals(2, entries.size)
+        entries.forEach { (key, value) ->
+            val stored = value as String
+            assertFalse(key.contains("12345678Z"))
+            assertFalse(stored.contains("12345678Z"))
+            assertFalse(stored.contains("Evaluación"))
+            assertFalse(stored.contains("description"))
+            assertFalse(stored.contains("success"))
+        }
     }
 
     private companion object {

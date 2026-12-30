@@ -1,14 +1,15 @@
 package onion.gh0st.iMoodle.data.schedule
 
 import android.content.Context
-import android.content.SharedPreferences
-import androidx.core.content.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import onion.gh0st.iMoodle.data.auth.KeystoreCipher
+import onion.gh0st.iMoodle.data.auth.SecureValueStore
 import onion.gh0st.iMoodle.domain.model.schedule.ScheduleSlot
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -52,12 +53,18 @@ import javax.inject.Singleton
  *
  * - **En memoria** (un `Map`): acceso instantáneo durante la sesión.
  *   Se pierde al cerrar la app.
- * - **En disco** (`SharedPreferences`): sobrevive a reinicios. Al
- *   arrancar, se lee de aquí para no perder la caché.
+ * - **En disco** ([SecureValueStore]): sobrevive a reinicios. Los
+ *   valores se cifran con AES-256-GCM y una clave del Android Keystore.
+ *   Al arrancar, se lee de aquí para no perder la caché.
+ *
+ * Las claves del almacén usan un hash SHA-256 del `username` de la
+ * Junta, de modo que el NIF/NIE/IdEA no aparece en claro en el nombre
+ * de la clave. El fichero antiguo en claro (`imoodle_schedule_cache`)
+ * se borra al crear la caché: al ser una caché, se regenera desde
+ * Pasen.
  *
  * El formato en disco es sencillo: por cada usuario, se guarda un
- * `JSONArray` con todos sus slots y un `long` con la fecha del último
- * guardado (por si en el futuro se quiere implementar caducidad).
+ * `JSONArray` cifrado con todos sus slots.
  *
  * ## Qué NO se guarda
  *
@@ -79,17 +86,25 @@ import javax.inject.Singleton
 @Singleton
 class ScheduleCache @Inject constructor(
     @ApplicationContext context: Context,
+    cipher: KeystoreCipher,
 ) {
 
     /**
-     * Preferencias compartidas donde se guarda el horario en disco.
+     * Almacén cifrado donde se guarda el horario en disco.
      *
-     * Se abre una sola vez al crear la instancia (la clase es
-     * `@Singleton`). Las escrituras son rápidas porque Android las
-     * hace en background.
+     * Se crea una sola vez al crear la instancia (la clase es
+     * `@Singleton`).
      */
-    private val sharedPreferences: SharedPreferences =
-        context.getSharedPreferences(PREFERENCES_FILE_NAME, Context.MODE_PRIVATE)
+    private val store = SecureValueStore(context, PREFERENCES_FILE_NAME, cipher)
+
+    init {
+        /*
+         * El fichero anterior guardaba el horario en claro. Ya no se usa:
+         * la caché se regenera desde Pasen, así que se borra para no
+         * dejar datos académicos sin cifrar en el dispositivo.
+         */
+        context.deleteSharedPreferences(LEGACY_PREFERENCES_FILE_NAME)
+    }
 
     /**
      * Caché en memoria, indexada por `username` de la Junta.
@@ -153,10 +168,7 @@ class ScheduleCache @Inject constructor(
     suspend fun put(username: String, slots: List<ScheduleSlot>) {
         memoryCache[username] = slots
         withContext(Dispatchers.IO) {
-            sharedPreferences.edit {
-                putString(slotsPreferenceKey(username), serializeSlots(slots))
-                putLong(updatedAtPreferenceKey(username), System.currentTimeMillis())
-            }
+            store.putAll(mapOf(slotsPreferenceKey(username) to serializeSlots(slots)))
         }
     }
 
@@ -178,10 +190,7 @@ class ScheduleCache @Inject constructor(
     suspend fun clear(username: String) {
         memoryCache.remove(username)
         withContext(Dispatchers.IO) {
-            sharedPreferences.edit {
-                remove(slotsPreferenceKey(username))
-                remove(updatedAtPreferenceKey(username))
-            }
+            store.remove(listOf(slotsPreferenceKey(username)))
         }
     }
 
@@ -194,14 +203,14 @@ class ScheduleCache @Inject constructor(
     suspend fun clearAll() {
         memoryCache.clear()
         withContext(Dispatchers.IO) {
-            sharedPreferences.edit(commit = true) { clear() }
+            store.clear()
         }
     }
 
     // --- Serialización ---
 
     /**
-     * Lee el horario de un usuario desde `SharedPreferences`.
+     * Lee el horario de un usuario desde [SecureValueStore].
      *
      * ## Manejo de datos corruptos
      *
@@ -215,7 +224,7 @@ class ScheduleCache @Inject constructor(
      * @return La lista de slots, o `null` si no hay o está corrupta.
      */
     private fun readFromPreferences(username: String): List<ScheduleSlot>? {
-        val rawJson = sharedPreferences.getString(slotsPreferenceKey(username), null)
+        val rawJson = store.getString(slotsPreferenceKey(username))
             ?: return null
         return runCatching {
             val slotsArray = JSONArray(rawJson)
@@ -268,30 +277,39 @@ class ScheduleCache @Inject constructor(
     )
 
     /**
-     * Compone la clave de `SharedPreferences` para los slots de un
+     * Compone la clave de [SecureValueStore] para los slots de un
      * usuario.
      *
      * @param username Usuario de la Junta.
-     * @return La clave, por ejemplo `"slots_jdoe"`.
+     * @return La clave, por ejemplo `"slots_<sha256>"`.
      */
-    private fun slotsPreferenceKey(username: String) = "slots_$username"
+    private fun slotsPreferenceKey(username: String) =
+        "slots_${userKey(username)}"
 
     /**
-     * Compone la clave de `SharedPreferences` para el timestamp del
-     * último guardado de un usuario.
+     * Calcula un hash SHA-256 del usuario de la Junta.
+     *
+     * Así el NIF/NIE/IdEA no aparece en claro en el nombre de la
+     * clave del almacén cifrado.
      *
      * @param username Usuario de la Junta.
-     * @return La clave, por ejemplo `"updatedAt_jdoe"`.
+     * @return Hash SHA-256 en hexadecimal.
      */
-    private fun updatedAtPreferenceKey(username: String) = "updatedAt_$username"
+    private fun userKey(username: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(username.toByteArray(Charsets.UTF_8))
+            .joinToString(separator = "") { byte -> "%02x".format(byte) }
 
     private companion object {
         /**
-         * Nombre del fichero de `SharedPreferences`.
+         * Nombre del fichero cifrado de [SecureValueStore].
          *
-         * Se elige un nombre descriptivo para que, al inspeccionar el
-         * sistema de ficheros, quede claro qué contiene.
+         * Se elige un nombre descriptivo con sufijo `_v2` para no
+         * mezclar formatos con el fichero antiguo en claro.
          */
-        const val PREFERENCES_FILE_NAME = "imoodle_schedule_cache"
+        const val PREFERENCES_FILE_NAME = "imoodle_schedule_cache_v2"
+
+        /** Fichero antiguo en claro que se borra al crear la caché. */
+        const val LEGACY_PREFERENCES_FILE_NAME = "imoodle_schedule_cache"
     }
 }

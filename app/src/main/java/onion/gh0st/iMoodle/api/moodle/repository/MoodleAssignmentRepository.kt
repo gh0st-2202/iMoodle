@@ -2,7 +2,7 @@ package onion.gh0st.iMoodle.api.moodle.repository
 
 import onion.gh0st.iMoodle.api.moodle.auth.SessionApiProvider
 import onion.gh0st.iMoodle.api.moodle.network.MoodleParams
-import onion.gh0st.iMoodle.api.moodle.network.appendMoodleToken
+import onion.gh0st.iMoodle.api.moodle.network.canonicalMoodleFileUrl
 import onion.gh0st.iMoodle.core.runCatchingCancellable
 import onion.gh0st.iMoodle.domain.model.assignment.Assignment
 import onion.gh0st.iMoodle.domain.model.assignment.AssignmentDetail
@@ -244,14 +244,15 @@ class MoodleAssignmentRepository @Inject constructor(
      * Obtiene los archivos que el alumno ya ha entregado.
      *
      * Están anidados en `lastattempt.submission.plugins[tipo=file]
-     * .fileareas[area=submission_files].files`. A cada URL se le añade el
-     * token para poder descargarla.
+     * .fileareas[area=submission_files].files`. Las URLs se normalizan a
+     * `pluginfile.php` sin token para descargarlas con las cookies de la
+     * sesión.
      *
      * @param submissionStatusResult Resultado de pedir el estado de entrega.
      * @return Los archivos entregados, o una lista vacía si no hay o falló.
      */
     private fun parseSubmissionFiles(submissionStatusResult: Result<JSONObject>): List<CourseFile> {
-        val (token, host) = currentAuth() ?: return emptyList()
+        val host = currentHost() ?: return emptyList()
         val statusJson = submissionStatusResult.getOrNull() ?: return emptyList()
 
         return statusJson.optJSONObject("lastattempt")
@@ -261,7 +262,7 @@ class MoodleAssignmentRepository @Inject constructor(
             .flatMap { plugin -> plugin.optJSONArray("fileareas").objects() }
             .filter { fileArea -> fileArea.optString("area") == "submission_files" }
             .flatMap { fileArea -> fileArea.optJSONArray("files").objects() }
-            .map { fileJson -> fileJson.toCourseFile(fileJson.optString("fileurl").appendMoodleToken(token, host)) }
+            .map { fileJson -> fileJson.toCourseFile(fileJson.optString("fileurl").canonicalMoodleFileUrl(host)) }
     }
 
     /**
@@ -271,14 +272,14 @@ class MoodleAssignmentRepository @Inject constructor(
      *
      * En `feedback.plugins[tipo=file].fileareas[area=feedback_files]
      * .files`. Son, por ejemplo, la tarea corregida o una plantilla con
-     * anotaciones. Igual que los entregados, llevan el token en la URL
-     * para poder descargarlos.
+     * anotaciones. Igual que los entregados, sus URLs se normalizan a
+     * `pluginfile.php` sin token.
      *
      * @param submissionStatusResult Resultado de pedir el estado de entrega.
      * @return Los archivos de la corrección, o lista vacía si no hay.
      */
     private fun parseGradedFiles(submissionStatusResult: Result<JSONObject>): List<CourseFile> {
-        val (token, host) = currentAuth() ?: return emptyList()
+        val host = currentHost() ?: return emptyList()
         val statusJson = submissionStatusResult.getOrNull() ?: return emptyList()
 
         return statusJson.optJSONObject("feedback")
@@ -287,30 +288,31 @@ class MoodleAssignmentRepository @Inject constructor(
             .flatMap { plugin -> plugin.optJSONArray("fileareas").objects() }
             .filter { fileArea -> fileArea.optString("area") == "feedback_files" }
             .flatMap { fileArea -> fileArea.optJSONArray("files").objects() }
-            .map { fileJson -> fileJson.toCourseFile(fileJson.optString("fileurl").appendMoodleToken(token, host)) }
+            .map { fileJson -> fileJson.toCourseFile(fileJson.optString("fileurl").canonicalMoodleFileUrl(host)) }
     }
 
     /**
      * Obtiene los archivos adjuntos a la descripción de la tarea
-     * (enunciados, plantillas…), con el token añadido a cada URL.
+     * (enunciados, plantillas…) con sus URLs normalizadas a
+     * `pluginfile.php` sin token.
      *
      * @param assignmentJson Objeto JSON de la tarea.
      * @return Los archivos de `introattachments` e `introfiles` que tengan URL.
      */
     private fun parseIntroFiles(assignmentJson: JSONObject): List<CourseFile> {
-        val (token, host) = currentAuth() ?: return emptyList()
+        val host = currentHost() ?: return emptyList()
 
         return (assignmentJson.optJSONArray("introattachments").objects() +
             assignmentJson.optJSONArray("introfiles").objects())
             .filter { fileJson -> fileJson.optString("fileurl").isNotEmpty() }
-            .map { fileJson -> fileJson.toCourseFile(fileJson.optString("fileurl").appendMoodleToken(token, host)) }
+            .map { fileJson -> fileJson.toCourseFile(fileJson.optString("fileurl").canonicalMoodleFileUrl(host)) }
     }
 
     /**
      * Convierte un archivo de Moodle en [CourseFile].
      *
      * @receiver Objeto JSON del archivo.
-     * @param fileUrl URL final (con token) del archivo.
+     * @param fileUrl URL final (sin token) del archivo.
      * @return El archivo como [CourseFile].
      */
     private fun JSONObject.toCourseFile(fileUrl: String) = CourseFile(
@@ -333,14 +335,13 @@ class MoodleAssignmentRepository @Inject constructor(
         optLong(key, 0).takeIf { epoch -> epoch > 0 }
 
     /**
-     * Devuelve el token y el host de la sesión activa.
+     * Devuelve el host de Moodle de la sesión activa.
      *
-     * @return Par `(token, host)`, o `null` si no hay sesión.
+     * @return Host de Moodle, o `null` si no hay sesión.
      */
-    private fun currentAuth(): Pair<String, String>? =
+    private fun currentHost(): String? =
         try {
-            val api = sessionApi.requireApi()
-            api.token.value to api.config.moodleHost
+            sessionApi.requireApi().config.moodleHost
         } catch (exception: IllegalStateException) {
             null
         }

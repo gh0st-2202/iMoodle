@@ -31,14 +31,19 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import onion.gh0st.iMoodle.R
 import onion.gh0st.iMoodle.core.DeepLinkExtras
+import onion.gh0st.iMoodle.core.Logging
+import onion.gh0st.iMoodle.core.runCatchingCancellable
 import onion.gh0st.iMoodle.domain.model.session.Provincia
+import onion.gh0st.iMoodle.domain.usecase.session.Logout
 import onion.gh0st.iMoodle.ui.common.ThemedActivity
 import onion.gh0st.iMoodle.ui.common.showCustomToast
 import onion.gh0st.iMoodle.ui.main.MainActivity
+import javax.inject.Inject
 
 /**
  * Pantalla de inicio de sesión.
@@ -99,6 +104,10 @@ class LoginActivity : ThemedActivity() {
 
     /** ViewModel que contiene la lógica real del login. */
     private val viewModel: LoginViewModel by viewModels()
+
+    /** Caso de uso normal de cierre de sesión. */
+    @Inject
+    lateinit var logout: Logout
 
     private val authLauncher = registerForAuthenticationResult(
         resultCallback = object : AuthenticationResultCallback {
@@ -420,6 +429,7 @@ class LoginActivity : ThemedActivity() {
                 is LoginEvent.ShowToast -> runCatching { showToast(event) }
                 LoginEvent.NavigateToMain -> navigateToMain()
                 LoginEvent.RequestBiometricAuth -> launchBiometricPrompt()
+                LoginEvent.BiometricUnavailable -> showBiometricUnavailableDialog()
             }
         }
     }
@@ -492,6 +502,43 @@ class LoginActivity : ThemedActivity() {
         authLauncher.launch(request)
     }
 
+    /**
+     * Muestra las alternativas cuando la biometría no está disponible.
+     *
+     * La sesión recuperada sigue pendiente y bloqueada: la Activity no
+     * navega a `MainActivity` hasta que el usuario autentique o decida
+     * usar sus credenciales o cerrar sesión.
+     */
+    private fun showBiometricUnavailableDialog() {
+        if (isFinishing || isDestroyed) return
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.biometric_unavailable_title)
+            .setMessage(R.string.biometric_cannot_authenticate)
+            .setPositiveButton(R.string.action_retry) { _, _ ->
+                viewModel.retryBiometricAuth()
+            }
+            .setNeutralButton(R.string.action_use_credentials) { _, _ ->
+                viewModel.useCredentialsForLogin()
+            }
+            .setNegativeButton(R.string.action_logout) { _, _ ->
+                logoutFromBiometricUnavailable()
+            }
+            .setCancelable(false)
+            .show()
+    }
+
+    /**
+     * Ejecuta el logout normal y deja el formulario de login disponible.
+     */
+    private fun logoutFromBiometricUnavailable() {
+        viewModel.beginBiometricLogout()
+        lifecycleScope.launch {
+            runCatchingCancellable { logout() }
+                .onFailure { failure -> Logging.logError(TAG, "logout", failure) }
+            viewModel.finishBiometricLogout()
+        }
+    }
+
     private fun navigateToMain() {
         val mainIntent = Intent(this, MainActivity::class.java)
         DeepLinkExtras.copy(
@@ -510,6 +557,9 @@ class LoginActivity : ThemedActivity() {
     companion object {
         /** Extra con el mensaje de bienvenida que debe mostrar `MainActivity`. */
         const val EXTRA_WELCOME_MESSAGE = "onion.gh0st.iMoodle.extra.WELCOME_MESSAGE"
+
+        /** Etiqueta de logcat para esta pantalla. */
+        private const val TAG = "LoginActivity"
     }
 
     /**

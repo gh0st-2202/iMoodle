@@ -4,10 +4,13 @@ import android.annotation.SuppressLint
 import android.content.res.ColorStateList
 import onion.gh0st.iMoodle.R
 import android.graphics.Color
+import android.widget.ImageView
+import androidx.annotation.DrawableRes
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.content.ContextCompat
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
+import onion.gh0st.iMoodle.core.ModuleIconColors
 
 import android.content.Context
 import android.content.res.Resources
@@ -311,6 +314,32 @@ fun Context.resolveColorAttr(attr: Int): Int {
     }
 }
 
+
+/**
+ * Pinta un icono de módulo, archivo o carpeta con el color de su familia.
+ *
+ * Centraliza el tinte para que la lista de módulos del curso, el
+ * contenido de una carpeta, los adjuntos de una tarea y la agenda usen
+ * exactamente el mismo color configurable. Si el drawable no pertenece a
+ * ninguna familia (por ejemplo, el candado de los módulos sin pantalla o
+ * el calendario de un evento genérico), se usa [fallbackColor] y, si no
+ * se indica, el acento de la app.
+ *
+ * @receiver Icono que se va a pintar.
+ * @param iconRes Drawable del icono.
+ * @param fallbackColor Color para iconos sin familia configurable, o
+ *   `null` para usar `?attr/appAccent`.
+ */
+fun ImageView.setModuleIcon(
+    @DrawableRes iconRes: Int,
+    fallbackColor: Int? = null,
+) {
+    setImageResource(iconRes)
+    val color = ModuleIconColors.resolveIconColor(context, iconRes)
+        ?: fallbackColor
+        ?: context.resolveColorAttr(R.attr.appAccent)
+    imageTintList = ColorStateList.valueOf(color)
+}
 
 /**
  * Pinta el icono de desbordamiento (⋮) de una toolbar con el acento de

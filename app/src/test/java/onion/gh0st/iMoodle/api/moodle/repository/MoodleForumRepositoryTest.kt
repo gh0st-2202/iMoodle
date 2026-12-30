@@ -64,6 +64,33 @@ class MoodleForumRepositoryTest {
     }
 
     @Test
+    fun `getPosts canonicalizes attachment urls without token`() = runTest {
+        val api = RecordingApiClient(readResponse = POSTS_WITH_ATTACHMENT_JSON)
+        val repository = MoodleForumRepository(FakeSessionApiProvider(api))
+
+        val attachment = repository.getPosts(discussionId = 11).single().attachments.single()
+
+        assertEquals("adjunto.pdf", attachment.fileName)
+        assertEquals(
+            "https://educacionadistancia.juntadeandalucia.es/pluginfile.php/1/adjunto.pdf?forcedownload=1",
+            attachment.fileUrl,
+        )
+    }
+
+    @Test
+    fun `getPosts leaves foreign attachment urls untouched`() = runTest {
+        val api = RecordingApiClient(readResponse = FOREIGN_POST_WITH_ATTACHMENT_JSON)
+        val repository = MoodleForumRepository(FakeSessionApiProvider(api))
+
+        val attachment = repository.getPosts(discussionId = 11).single().attachments.single()
+
+        assertEquals(
+            "https://cdn.example.com/webservice/pluginfile.php/1/adjunto.pdf?token=cdn",
+            attachment.fileUrl,
+        )
+    }
+
+    @Test
     fun `canAddDiscussion reads the permission flag`() = runTest {
         val api = RecordingApiClient(readResponse = """{"status":true,"canadddiscussion":true}""")
         val repository = MoodleForumRepository(FakeSessionApiProvider(api))
@@ -182,6 +209,44 @@ class MoodleForumRepositoryTest {
                   "discussion": 11, "name": "Duda del tema 3",
                   "message": "<p>Hola</p>", "userfullname": "Ana",
                   "created": 1700000000, "numreplies": 2
+                }
+              ]
+            }
+        """
+
+        const val POSTS_WITH_ATTACHMENT_JSON = """
+            {
+              "posts": [
+                {
+                  "id": 12, "subject": "Duda con adjunto", "message": "<p>Mira esto</p>",
+                  "author": {"fullname": "Ana"}, "timecreated": 1700000000, "parentid": 0,
+                  "attachments": [
+                    {
+                      "filename": "adjunto.pdf",
+                      "fileurl": "https://educacionadistancia.juntadeandalucia.es/webservice/pluginfile.php/1/adjunto.pdf?token=legacy-token&forcedownload=1",
+                      "mimetype": "application/pdf",
+                      "filesize": 2048
+                    }
+                  ]
+                }
+              ]
+            }
+        """
+
+        const val FOREIGN_POST_WITH_ATTACHMENT_JSON = """
+            {
+              "posts": [
+                {
+                  "id": 12, "subject": "Duda con adjunto", "message": "<p>Mira esto</p>",
+                  "author": {"fullname": "Ana"}, "timecreated": 1700000000, "parentid": 0,
+                  "attachments": [
+                    {
+                      "filename": "adjunto.pdf",
+                      "fileurl": "https://cdn.example.com/webservice/pluginfile.php/1/adjunto.pdf?token=cdn",
+                      "mimetype": "application/pdf",
+                      "filesize": 2048
+                    }
+                  ]
                 }
               ]
             }

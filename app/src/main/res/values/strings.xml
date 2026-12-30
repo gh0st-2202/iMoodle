@@ -10,6 +10,9 @@
     <string name="action_unlock_biometric">Desbloquear con huella</string>
     <string name="profile_biometric_lock_title">Bloqueo con huella digital</string>
     <string name="biometric_not_available">Este dispositivo no tiene huella o bloqueo de pantalla configurado</string>
+    <string name="biometric_cannot_authenticate">No se puede autenticar: configura biometría o PIN en el dispositivo</string>
+    <string name="biometric_unavailable_title">Autenticación no disponible</string>
+    <string name="action_use_credentials">Usar credenciales</string>
     <string name="biometric_locked_message">iMoodle está bloqueado</string>
     <string name="profile_biometric_status_enabled">Activado</string>
     <string name="profile_biometric_status_disabled">Desactivado</string>
@@ -196,6 +199,14 @@
     <string name="notification_text_forum_reply">%1$s · %2$s</string>
     <string name="notification_title_new_messages">Mensajes sin leer</string>
     <string name="notification_text_new_messages">Tienes %1$d conversaciones sin leer en Moodle</string>
+    <string name="notification_channel_downloads">Descargas</string>
+    <string name="notification_title_downloading">Descargando archivo</string>
+    <string name="notification_text_downloading">%1$s</string>
+    <string name="notification_text_downloading_progress">%1$s · %2$d%%</string>
+    <string name="notification_title_download_complete">Descarga completada</string>
+    <string name="notification_text_download_complete">%1$s se ha guardado en Descargas</string>
+    <string name="notification_title_download_failed">Error en la descarga</string>
+    <string name="notification_text_download_failed">No se pudo descargar %1$s</string>
 
     <!-- Perfil del Alumno -->
     <string name="profile_info_title">Información del Alumno</string>

@@ -5,6 +5,7 @@ import android.graphics.Color
 import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -108,5 +109,43 @@ class ModuleIconColorsTest {
 
         assertEquals(16, names.distinct().size)
         assertTrue(names.all { it.startsWith("modulo_icon_") })
+    }
+
+    @Test
+    fun `every family icon resolves its default color`() {
+        val families = mapOf(
+            R.drawable.ic_courses to R.color.modulo_icon_courses,
+            R.drawable.ic_messages to R.color.modulo_icon_messages,
+            R.drawable.ic_glossary to R.color.modulo_icon_glossary,
+            R.drawable.ic_wiki to R.color.modulo_icon_wiki,
+            R.drawable.ic_folder to R.color.modulo_icon_folder,
+            R.drawable.ic_web to R.color.modulo_icon_web,
+            R.drawable.ic_file_open to R.color.modulo_icon_file,
+            R.drawable.ic_quiz to R.color.modulo_icon_quiz,
+            R.drawable.ic_scrom to R.color.modulo_icon_scrom,
+        )
+
+        families.forEach { (iconRes, colorRes) ->
+            assertEquals(
+                ContextCompat.getColor(context, colorRes),
+                ModuleIconColors.resolveIconColor(context, iconRes),
+            )
+        }
+    }
+
+    @Test
+    fun `a family icon honours the saved color`() {
+        ModuleIconColors.save(context, ThemePreferences.KEY_ICON_FILE, R.color.modulo_icon_coral)
+
+        assertEquals(
+            ContextCompat.getColor(context, R.color.modulo_icon_coral),
+            ModuleIconColors.resolveIconColor(context, R.drawable.ic_file_open),
+        )
+    }
+
+    @Test
+    fun `an icon without a configurable family returns null`() {
+        assertNull(ModuleIconColors.resolveIconColor(context, R.drawable.ic_calendar))
+        assertNull(ModuleIconColors.resolveIconColor(context, R.drawable.ic_lock))
     }
 }

@@ -1,15 +1,15 @@
 package onion.gh0st.iMoodle.data.session
 
 import android.content.Context
-import android.content.SharedPreferences
-import androidx.core.content.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import onion.gh0st.iMoodle.core.FileNames
+import onion.gh0st.iMoodle.data.auth.KeystoreCipher
+import onion.gh0st.iMoodle.data.auth.SecureValueStore
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -41,8 +41,15 @@ import javax.inject.Singleton
  * ## Qué guarda y dónde
  *
  * - **En memoria** (un `Map`): acceso instantáneo durante la sesión.
- * - **En disco** (`SharedPreferences`): sobrevive a reinicios. Al
- *   arrancar, se lee de aquí.
+ * - **En disco** ([SecureValueStore]): sobrevive a reinicios. Los
+ *   valores se cifran con AES-256-GCM y una clave guardada en el
+ *   Android Keystore. Al arrancar, se leen de aquí y se descifran.
+ *
+ * Las claves del almacén usan un hash SHA-256 del `username` de la
+ * Junta, de modo que el NIF/NIE/IdEA no aparece en claro en el nombre
+ * de la clave. El fichero antiguo en claro (`imoodle_user_profile_cache`)
+ * se borra al crear el almacén: al ser una caché, se regenera desde
+ * Pasen.
  *
  * ## Qué NO guarda
  *
@@ -70,16 +77,34 @@ import javax.inject.Singleton
 @Singleton
 class UserProfileCache @Inject constructor(
     @param:ApplicationContext private val context: Context,
+    cipher: KeystoreCipher,
 ) {
 
     /**
-     * Preferencias compartidas donde se guarda el perfil en disco.
+     * Almacén cifrado donde se guarda el perfil en disco.
      *
-     * Se abre una sola vez al crear la instancia (la clase es
+     * Se crea una sola vez al crear la instancia (la clase es
      * `@Singleton`).
      */
-    private val sharedPreferences: SharedPreferences =
-        context.getSharedPreferences(PREFERENCES_FILE_NAME, Context.MODE_PRIVATE)
+    private val store = SecureValueStore(context, PREFERENCES_FILE_NAME, cipher)
+
+    init {
+        /*
+         * El fichero anterior guardaba los perfiles en claro. Ya no se
+         * usa: la caché se regenera desde Pasen, así que se borra para
+         * no dejar datos personales sin cifrar en el dispositivo.
+         */
+        context.deleteSharedPreferences(LEGACY_PREFERENCES_FILE_NAME)
+
+        /*
+         * Los avatares antiguos se guardaban con el username de la
+         * Junta en el nombre del fichero. El directorio nuevo usa
+         * nombres hasheados, así que se borra el antiguo para no dejar
+         * el NIF/NIE/IdEA en claro en `cacheDir`. Si no existe, no
+         * ocurre nada.
+         */
+        File(context.cacheDir, LEGACY_AVATAR_DIRECTORY).deleteRecursively()
+    }
 
     /**
      * Directorio donde se guardan las fotos de iPasen.
@@ -165,10 +190,7 @@ class UserProfileCache @Inject constructor(
     suspend fun put(username: String, profile: CachedProfile) {
         memoryCache[username] = profile
         withContext(Dispatchers.IO) {
-            sharedPreferences.edit {
-                putString(profilePreferenceKey(username), serializeProfile(profile))
-                putLong(updatedAtPreferenceKey(username), System.currentTimeMillis())
-            }
+            store.putAll(mapOf(profilePreferenceKey(username) to serializeProfile(profile)))
         }
     }
 
@@ -236,10 +258,7 @@ class UserProfileCache @Inject constructor(
         memoryCache.remove(username)
         withContext(Dispatchers.IO) {
             avatarFile(username).delete()
-            sharedPreferences.edit {
-                remove(profilePreferenceKey(username))
-                remove(updatedAtPreferenceKey(username))
-            }
+            store.remove(listOf(profilePreferenceKey(username)))
         }
     }
 
@@ -253,14 +272,14 @@ class UserProfileCache @Inject constructor(
         memoryCache.clear()
         withContext(Dispatchers.IO) {
             avatarDirectory.deleteRecursively()
-            sharedPreferences.edit(commit = true) { clear() }
+            store.clear()
         }
     }
 
     // --- Serialización ---
 
     /**
-     * Lee el perfil de un usuario desde `SharedPreferences`.
+     * Lee el perfil de un usuario desde [SecureValueStore].
      *
      * ## Manejo de datos corruptos
      *
@@ -274,7 +293,7 @@ class UserProfileCache @Inject constructor(
      * @return El perfil cacheado, o `null` si no hay o está corrupto.
      */
     private fun readFromPreferences(username: String): CachedProfile? {
-        val rawJson = sharedPreferences.getString(profilePreferenceKey(username), null)
+        val rawJson = store.getString(profilePreferenceKey(username))
             ?: return null
         return runCatching {
             val profileJson = JSONObject(rawJson)
@@ -303,22 +322,27 @@ class UserProfileCache @Inject constructor(
     }.toString()
 
     /**
-     * Compone la clave de `SharedPreferences` para el perfil de un
+     * Compone la clave de [SecureValueStore] para el perfil de un
      * usuario.
      *
      * @param username Usuario de la Junta.
-     * @return La clave, por ejemplo `"profile_jdoe"`.
+     * @return La clave, por ejemplo `"profile_<sha256>"`.
      */
-    private fun profilePreferenceKey(username: String) = "profile_$username"
+    private fun profilePreferenceKey(username: String) = "profile_${userKey(username)}"
 
     /**
-     * Compone la clave de `SharedPreferences` para el timestamp del
-     * último guardado de un usuario.
+     * Calcula un hash SHA-256 del usuario de la Junta.
+     *
+     * Así el NIF/NIE/IdEA no aparece en claro en el nombre de la
+     * clave del almacén cifrado.
      *
      * @param username Usuario de la Junta.
-     * @return La clave, por ejemplo `"updatedAt_jdoe"`.
+     * @return Hash SHA-256 en hexadecimal.
      */
-    private fun updatedAtPreferenceKey(username: String) = "updatedAt_$username"
+    private fun userKey(username: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(username.toByteArray(Charsets.UTF_8))
+            .joinToString(separator = "") { byte -> "%02x".format(byte) }
 
     /**
      * Fichero de disco donde vive el avatar de un usuario.
@@ -329,27 +353,32 @@ class UserProfileCache @Inject constructor(
     private fun avatarFile(username: String): File = File(avatarDirectory, avatarFileName(username))
 
     /**
-     * Nombre seguro del fichero de avatar.
+     * Nombre del fichero de avatar.
      *
-     * El `username` de la Junta es un NIF/NIE, pero se sanea igualmente
-     * para no depender de que nunca traiga caracteres raros.
+     * Usa el hash SHA-256 del `username` de la Junta para que el
+     * NIF/NIE/IdEA no aparezca en claro en el nombre del fichero.
      *
      * @param username Usuario de la Junta.
-     * @return Nombre de fichero como `avatar_12345678Z`.
+     * @return Nombre de fichero como `avatar_<sha256>`.
      */
-    private fun avatarFileName(username: String): String =
-        "avatar_${FileNames.sanitize(username, fallback = "usuario")}"
+    private fun avatarFileName(username: String): String = "avatar_${userKey(username)}"
 
     private companion object {
         /**
-         * Nombre del fichero de `SharedPreferences`.
+         * Nombre del fichero cifrado de [SecureValueStore].
          *
-         * Se elige un nombre descriptivo para que, al inspeccionar el
-         * sistema de ficheros, quede claro qué contiene.
+         * Se elige un nombre descriptivo con sufijo `_v2` para no
+         * mezclar formatos con el fichero antiguo en claro.
          */
-        const val PREFERENCES_FILE_NAME = "imoodle_user_profile_cache"
+        const val PREFERENCES_FILE_NAME = "imoodle_user_profile_cache_v2"
+
+        /** Fichero antiguo en claro que se borra al crear la caché. */
+        const val LEGACY_PREFERENCES_FILE_NAME = "imoodle_user_profile_cache"
 
         /** Subdirectorio de `cacheDir` con las fotos de iPasen. */
-        const val AVATAR_DIRECTORY = "pasen_avatars"
+        const val AVATAR_DIRECTORY = "pasen_avatars_v2"
+
+        /** Directorio antiguo con usernames en claro que se borra al crear la caché. */
+        const val LEGACY_AVATAR_DIRECTORY = "pasen_avatars"
     }
 }

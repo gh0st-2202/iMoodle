@@ -62,7 +62,7 @@ class DownloadCourseFileTest {
 
     private fun courseFile() = CourseFile(
         fileName = "apuntes.pdf",
-        fileUrl = "https://moodle/pluginfile.php/1/apuntes.pdf?token=x",
+        fileUrl = "https://moodle/pluginfile.php/1/apuntes.pdf",
         fileSize = 1024,
         mimeType = "application/pdf",
         timeModified = 0,

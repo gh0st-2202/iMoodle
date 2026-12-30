@@ -20,24 +20,46 @@ import java.io.File
  *
  * ## Qué devuelve
  *
- * `true` si el sistema abrió el instalador; `false` si no hay ninguna
- * app capaz de instalarlo. No lanza excepciones por ausencia de
- * manejador: es un estado esperado que la UI puede explicar.
+ * Un [ApkInstallResult]: si el instalador se abrió, si no hay ninguna
+ * app capaz de instalarlo o si el APK fue rechazado antes de abrirlo
+ * (por ejemplo, porque su firma no coincide con la de la app actual).
+ * No lanza excepciones por ausencia de manejador: es un estado esperado
+ * que la UI puede explicar.
  *
  * ## Seguridad
  *
- * Android comprueba que el APK esté firmado con la misma clave que la
- * app instalada; si no, rechaza la actualización.
+ * La implementación verifica localmente que el APK descargado esté
+ * firmado con la misma clave que la app instalada antes de abrir el
+ * instalador. Además, Android también comprueba la firma al instalar y
+ * rechaza la actualización si no coincide.
  */
 interface ApkInstaller {
 
     /**
-     * Abre el instalador del sistema con [apkFile].
+     * Verifica la firma de [apkFile] y, solo si coincide con la de la
+     * app instalada, abre el instalador del sistema.
      *
      * @param apkFile APK descargado. La implementación debe validar que
      *   esté dentro de una carpeta compartible por el `FileProvider`.
-     * @return `true` si se pudo abrir el instalador; `false` si no hay
-     *   ningún manejador disponible.
+     * @return El resultado de la operación.
      */
-    fun install(apkFile: File): Boolean
+    fun install(apkFile: File): ApkInstallResult
+}
+
+/** Resultado de intentar abrir el instalador con un APK descargado. */
+sealed interface ApkInstallResult {
+
+    /** El sistema abrió el instalador de paquetes. */
+    data object Opened : ApkInstallResult
+
+    /** No hay ninguna app instalada capaz de abrir el instalador. */
+    data object NoInstaller : ApkInstallResult
+
+    /**
+     * El APK no superó la comprobación previa y no se abrió el
+     * instalador.
+     *
+     * @property message Explicación legible para mostrar al usuario.
+     */
+    data class Rejected(val message: String) : ApkInstallResult
 }

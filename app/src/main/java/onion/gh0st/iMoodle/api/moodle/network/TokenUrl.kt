@@ -1,106 +1,122 @@
 package onion.gh0st.iMoodle.api.moodle.network
 
-import java.net.URI
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
- * Utilidad para añadir el `wstoken` a una URL de Moodle.
+ * Utilidad para preparar URLs de fichero de Moodle sin `wstoken`.
  *
  * ## Qué problema resuelve
  *
- * Moodle devuelve las URLs de los archivos (apuntes, PDFs, imágenes…)
- * **sin** el token de la API REST. Pero si intentas descargar esos
- * archivos sin el token, Moodle te devuelve un `401` (no autorizado).
- * Hay que añadirlo a la URL antes de pedir el archivo.
+ * Moodle devuelve las URLs de sus archivos (apuntes, PDFs, imágenes…)
+ * apuntando a veces al endpoint de Web Services (`/webservice/pluginfile.php`)
+ * y, en algunas versiones o configuraciones, con el `wstoken` incrustado en
+ * la query (`?token=...`).
  *
- * Esta función de extensión hace exactamente eso: recibe una URL de
- * Moodle, le añade el token como parámetro `token=...`, y devuelve la
- * URL resultante.
+ * La app autentica ahora las descargas con las cookies de la sesión activa,
+ * no con el token en la URL. Por eso conviene normalizar esas URLs antes de
+ * usarlas o guardarlas:
+ *
+ * - Se elimina el parámetro `token` de la query.
+ * - Se convierte `/webservice/pluginfile.php` en `/pluginfile.php`.
+ * - Se conservan el resto de parámetros (`forcedownload`, `rev`, etc.).
  *
  * ## Detalle de seguridad
  *
- * Moodle puede devolver URLs a **otros dominios** (por ejemplo, el
- * campo `fileurl` de un módulo de tipo `url`, que apunta a una web
- * externa del profesor). Si añadiéramos el token a esas URLs, se lo
- * estaríamos regalando al servidor externo. Por eso la función
- * acepta un parámetro `allowedHost`: si la URL no pertenece a ese
- * host, **no se le añade el token**.
+ * Moodle puede devolver URLs a **otros dominios** (por ejemplo, el campo
+ * `fileurl` de un módulo de tipo `url`, que apunta a una web externa del
+ * profesor). Esas URLs no deben tocarse: podrían tener su propio parámetro
+ * `token` ajeno a Moodle. Por eso la función acepta `allowedHost`: si la
+ * URL no pertenece a ese host, se devuelve tal cual.
  *
  * ## Cuándo se usa
  *
  * - Al mapear archivos de un curso (`MoodleCourseRepository`).
  * - Al mapear adjuntos de una tarea (`MoodleAssignmentRepository`).
+ * - Al mapear adjuntos de un foro (`MoodleForumRepository`).
  * - Al construir la URL de la imagen de portada de un curso.
  * - Al resolver la URL del avatar del usuario.
  */
 
 /**
- * Añade el `wstoken` a una URL si aún no lo lleva.
+ * Prepara una URL de fichero de Moodle para usarla sin token.
  *
  * ## Comportamiento
  *
- * La función decide qué hacer según la URL recibida:
- *
- * 1. **Si se ha especificado `allowedHost` y la URL NO pertenece a
- *    ese host**: devuelve la URL tal cual, sin tocar. Esto protege
- *    enlaces externos (por ejemplo, un `url` de un profesor que
- *    apunta a YouTube) de que se les filtre el token.
- * 2. **Si la URL ya contiene `token=`**: devuelve la URL tal cual.
- *    Evita duplicar el parámetro.
- * 3. **Si la URL ya tiene una query string (`?` en medio)**:
- *    añade `&token=...` al final.
- * 4. **Si la URL no tiene query string**: añade `?token=...` al
- *    final.
+ * 1. **Si la URL no parsea** con `toHttpUrlOrNull()`, se devuelve sin tocar.
+ * 2. **Si se ha especificado [allowedHost] y la URL no pertenece a ese
+ *    host**, se devuelve tal cual, sin modificar ruta ni query.
+ * 3. **Si pertenece al host permitido** (o no se pasó `allowedHost`):
+ *    - Convierte `/webservice/pluginfile.php` en `/pluginfile.php`.
+ *    - Elimina el parámetro `token` de la query.
+ *    - Conserva el resto de parámetros y partes de la URL.
  *
  * ## Ejemplos
  *
  * ```
- * "https://moodle/x.pdf".appendMoodleToken("abc", "moodle")
- *   → "https://moodle/x.pdf?token=abc"
+ * "https://moodle/webservice/pluginfile.php/1/x.pdf?token=abc&rev=2"
+ *     .canonicalMoodleFileUrl("moodle")
+ *   → "https://moodle/pluginfile.php/1/x.pdf?rev=2"
  *
- * "https://moodle/x.pdf?a=1".appendMoodleToken("abc", "moodle")
- *   → "https://moodle/x.pdf?a=1&token=abc"
+ * "https://moodle/pluginfile.php/1/x.pdf?token=abc"
+ *     .canonicalMoodleFileUrl("moodle")
+ *   → "https://moodle/pluginfile.php/1/x.pdf"
  *
- * "https://evil.com/x.pdf".appendMoodleToken("abc", "moodle")
- *   → "https://evil.com/x.pdf"    (sin token, por seguridad)
+ * "https://evil.com/x.pdf?token=abc"
+ *     .canonicalMoodleFileUrl("moodle")
+ *   → "https://evil.com/x.pdf?token=abc"    (host no permitido)
  * ```
  *
- * @receiver URL original (con o sin query string).
- * @param token Token de Web Services a añadir.
- * @param allowedHost Host al que se limita el token. Si la URL no
- *   pertenece a este host, no se le añade el token. `null` desactiva
- *   la comprobación (comportamiento heredado de versiones antiguas,
- *   no recomendado).
- * @return La URL con el token incorporado, o la URL sin tocar si no
- *   procede añadirlo.
+ * @receiver URL original de Moodle.
+ * @param allowedHost Host de Moodle al que se limita la canonicalización.
+ *   Si es `null`, no se comprueba el host.
+ * @return La URL canónica sin token, o la URL original si no procede
+ *   modificarla.
  */
-internal fun String.appendMoodleToken(token: String, allowedHost: String? = null): String = when {
-    allowedHost != null && !isFromHost(allowedHost) -> this
-    contains("token=") -> this
-    contains("?") -> "$this&token=$token"
-    else -> "$this?token=$token"
+internal fun String.canonicalMoodleFileUrl(allowedHost: String? = null): String {
+    val url = toHttpUrlOrNull() ?: return this
+    if (allowedHost != null && !url.matchesHost(allowedHost)) return this
+
+    val canonicalPath = url.encodedPath.replace(
+        WEBSERVICE_PLUGINFILE_PATH,
+        PLUGINFILE_PATH,
+    )
+    return url.newBuilder()
+        .encodedPath(canonicalPath)
+        .removeAllQueryParameters(TOKEN_PARAM)
+        .build()
+        .toString()
 }
 
 /**
- * Comprueba si una URL pertenece a un host concreto.
+ * Comprueba si una URL pertenece al host permitido.
  *
- * ## Cómo lo comprueba
+ * Se compara el host real parseado por OkHttp (no la autoridad como
+ * texto), de modo que trucos como `https://moodle.es@evil.com/x` no
+ * pasan la comprobación: su host real es `evil.com`.
  *
- * Extrae la **autoridad completa** de la URL (que incluye host,
- * puerto si lo hay, y usuario si lo hay) y la compara con el host
- * esperado, ignorando mayúsculas/minúsculas.
+ * Si [allowedHost] incluye puerto (por ejemplo `localhost:8080`), también
+ * se exige que el puerto coincida.
  *
- * ## Por qué se compara la autoridad y no solo el host
- *
- * Porque hay un truco clásico para engañar comparaciones ingenuas de
- * host: una URL como `https://host.es@evil.com/x` parece contener
- * `host.es`, pero en realidad el host real es `evil.com` (lo que hay
- * antes de la `@` es el usuario de la URL). Al comparar la autoridad
- * completa, ese truco no funciona: `host.es@evil.com` no es igual a
- * `host.es`, así que la URL se rechaza.
- *
- * @receiver URL a comprobar.
- * @param host Host esperado (con puerto si lo lleva).
- * @return `true` si la URL pertenece al host.
+ * @receiver URL ya parseada.
+ * @param allowedHost Host esperado, con puerto opcional.
+ * @return `true` si la URL pertenece a ese host.
  */
-private fun String.isFromHost(host: String): Boolean =
-    runCatching { URI(this).rawAuthority }.getOrNull().equals(host, ignoreCase = true)
+private fun HttpUrl.matchesHost(allowedHost: String): Boolean {
+    val normalized = allowedHost.trim()
+    if (normalized.isEmpty()) return false
+    val expectedHost = normalized.substringBefore(':')
+    val expectedPort = normalized.substringAfter(':', missingDelimiterValue = "")
+    if (!host.equals(expectedHost, ignoreCase = true)) return false
+    if (expectedPort.isEmpty()) return true
+    return expectedPort.toIntOrNull() == port
+}
+
+/** Ruta del endpoint de Web Services que hay que convertir. */
+private const val WEBSERVICE_PLUGINFILE_PATH = "/webservice/pluginfile.php"
+
+/** Ruta canónica del endpoint de archivos de Moodle. */
+private const val PLUGINFILE_PATH = "/pluginfile.php"
+
+/** Nombre del parámetro de query que se elimina. */
+private const val TOKEN_PARAM = "token"

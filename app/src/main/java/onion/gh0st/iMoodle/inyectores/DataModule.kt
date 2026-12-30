@@ -36,10 +36,12 @@ import onion.gh0st.iMoodle.data.files.AndroidExternalFileOpener
 import onion.gh0st.iMoodle.data.files.AndroidFileDownloader
 import onion.gh0st.iMoodle.data.favourites.LocalFavouritesRepository
 import onion.gh0st.iMoodle.data.session.DefaultSessionRepository
+import onion.gh0st.iMoodle.data.web.AndroidWebViewSessionCleaner
 import onion.gh0st.iMoodle.data.web.DefaultWebCookieRefresher
 import onion.gh0st.iMoodle.data.update.AndroidApkInstaller
 import onion.gh0st.iMoodle.data.update.GitHubUpdateRepository
 import onion.gh0st.iMoodle.data.web.DefaultWebSessionRepository
+import onion.gh0st.iMoodle.data.web.WebViewSessionCleaner
 import onion.gh0st.iMoodle.domain.repository.assignment.AssignmentRepository
 import onion.gh0st.iMoodle.domain.repository.assignment.AssignmentSubmissionRepository
 import onion.gh0st.iMoodle.domain.repository.assignment.SubmissionCommentsRepository
@@ -127,6 +129,15 @@ abstract class DataModule {
      */
     @Binds @Singleton
     abstract fun bindSessionRepository(impl: DefaultSessionRepository): SessionRepository
+
+    /**
+     * Vincula la limpieza de cookies, almacenamiento y caché del
+     * `WebView` con su implementación sobre las APIs de Android.
+     */
+    @Binds @Singleton
+    abstract fun bindWebViewSessionCleaner(
+        impl: AndroidWebViewSessionCleaner,
+    ): WebViewSessionCleaner
 
     /**
      * Vincula el contrato [CourseArchiveWriter] con la implementación

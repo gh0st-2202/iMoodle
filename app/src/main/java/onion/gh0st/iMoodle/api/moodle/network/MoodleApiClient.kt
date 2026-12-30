@@ -14,7 +14,6 @@ import okhttp3.Request
 import onion.gh0st.iMoodle.domain.model.auth.AuthException
 import onion.gh0st.iMoodle.api.moodle.config.MoodleConfig
 import onion.gh0st.iMoodle.core.await
-import java.net.URLEncoder
 
 /**
  * Cliente de la API REST de Moodle (web services).
@@ -33,18 +32,17 @@ import java.net.URLEncoder
  *    sola vez** y reintentar la petición original.
  * 4. Traducir los fallos de red a [AuthException.Network].
  *
- * ## Dos formas de enviar los parámetros
+ * ## Envío de los parámetros
  *
- * - [callREST]: parámetros en la *query string* de un `GET`. Es el modo
- *   habitual.
- * - [callRESTWithFormBody]: parámetros en el cuerpo de un `POST`
- *   (`application/x-www-form-urlencoded`). Se usa cuando hay parámetros
- *   anidados con corchetes (`plugindata[...]`) o contenido largo que no
- *   conviene meter en la URL.
+ * Todas las peticiones se envían por `POST` con el token y los parámetros
+ * en el cuerpo (`application/x-www-form-urlencoded`), nunca en la URL:
+ *
+ * - [callREST]: recibe un [MoodleParams] y lo aplana antes de enviarlo.
+ * - [callRESTWithFormBody]: recibe los parámetros ya aplanados en un `Map`.
  *
  * Ambos comparten **exactamente** la misma lógica de detección de errores
- * y de refresco del token (ver [execute]); solo difieren en cómo se
- * construye la petición HTTP.
+ * y de refresco del token (ver [execute]); solo difieren en cómo reciben
+ * los parámetros antes de construir el cuerpo de la petición.
  *
  * ## Refresco de token «single-flight»
  *
@@ -99,7 +97,8 @@ open class MoodleApiClient(
     private var invalidated = false
 
     /**
-     * Ejecuta una función REST enviando los parámetros en la URL (`GET`).
+     * Ejecuta una función REST enviando el token y los parámetros en el
+     * cuerpo como `POST` (`application/x-www-form-urlencoded`).
      *
      * @param function Nombre de la función de Moodle (`core_course_get_courses`…).
      * @param params Parámetros de la función.
@@ -114,7 +113,7 @@ open class MoodleApiClient(
     ): String {
         val builtParams = params.build()
         return execute(function, allowRetry = true) { token ->
-            performRequest(function, builtParams, token)
+            performFormBodyRequest(function, builtParams, token)
         }
     }
 
@@ -188,28 +187,6 @@ open class MoodleApiClient(
 
         refreshTokenOrInvalidate(usedToken)
         execute(function, allowRetry = false, request)
-    }
-
-    /**
-     * Construye y envía una petición `GET` con los parámetros en la URL.
-     *
-     * @param function Función de Moodle.
-     * @param params Parámetros ya aplanados.
-     * @param token Token con el que firmar la petición.
-     * @return Cuerpo de la respuesta.
-     */
-    private suspend fun performRequest(
-        function: String,
-        params: Map<String, String>,
-        token: String,
-    ): String {
-        NetworkLogger.request(function, params)
-        return send(
-            Request.Builder()
-                .url(buildUrl(function, params, token))
-                .header("User-Agent", config.userAgent)
-                .build(),
-        )
     }
 
     /**
@@ -327,33 +304,5 @@ open class MoodleApiClient(
             }
         }
         throw AuthException.InvalidToken()
-    }
-
-    /**
-     * Construye la URL de una petición `GET` a `server.php`.
-     *
-     * Los nombres de parámetros anidados (`plugindata[...]`) se envían con
-     * los corchetes codificados manualmente porque Moodle no interpreta
-     * bien los que añade el codificador estándar de URLs.
-     *
-     * @param function Función de Moodle.
-     * @param params Parámetros ya aplanados.
-     * @param token Token de la petición.
-     * @return URL completa, lista para enviar.
-     */
-    private fun buildUrl(
-        function: String,
-        params: Map<String, String>,
-        token: String,
-    ): String = buildString {
-        append("${config.moodleBase}/webservice/rest/server.php")
-        append("?wstoken=").append(URLEncoder.encode(token, "UTF-8"))
-        append("&wsfunction=").append(URLEncoder.encode(function, "UTF-8"))
-        append("&moodlewsrestformat=json")
-        params.forEach { (parameterName, parameterValue) ->
-            val encodedName = parameterName.replace("[", "%5B").replace("]", "%5D")
-            append("&").append(encodedName)
-                .append("=").append(URLEncoder.encode(parameterValue, "UTF-8"))
-        }
     }
 }

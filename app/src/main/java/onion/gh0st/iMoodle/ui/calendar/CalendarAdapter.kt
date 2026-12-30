@@ -11,6 +11,7 @@ import onion.gh0st.iMoodle.R
 import onion.gh0st.iMoodle.domain.model.calendar.CalendarEvent
 import onion.gh0st.iMoodle.databinding.ItemCalendarEventBinding
 import onion.gh0st.iMoodle.ui.common.resolveColorAttr
+import onion.gh0st.iMoodle.ui.common.setModuleIcon
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -287,7 +288,10 @@ class CalendarAdapter(
                 txtEventCourse.visibility = View.GONE
             }
 
-            imgEventIcon.setImageResource(iconFor(event.eventType))
+            imgEventIcon.setModuleIcon(
+                iconRes = iconFor(event.eventType),
+                fallbackColor = imgEventIcon.context.getColor(R.color.texto_secundario),
+            )
 
             root.setOnClickListener { onClick(event) }
         }
@@ -300,10 +304,15 @@ class CalendarAdapter(
          * @return ID del drawable del icono.
          */
         private fun iconFor(eventType: String): Int = when (eventType) {
-            "assign" -> R.drawable.ic_courses
-            "quiz" -> R.drawable.ic_courses
+            "assign", "book" -> R.drawable.ic_courses
+            "quiz" -> R.drawable.ic_quiz
             "forum" -> R.drawable.ic_messages
-            "course" -> R.drawable.ic_folder
+            "glossary" -> R.drawable.ic_glossary
+            "wiki" -> R.drawable.ic_wiki
+            "folder", "course" -> R.drawable.ic_folder
+            "page", "url" -> R.drawable.ic_web
+            "resource" -> R.drawable.ic_file_open
+            "scorm" -> R.drawable.ic_scrom
             else -> R.drawable.ic_calendar
         }
     }

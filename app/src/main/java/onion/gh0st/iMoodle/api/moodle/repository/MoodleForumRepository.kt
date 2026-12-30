@@ -2,7 +2,7 @@ package onion.gh0st.iMoodle.api.moodle.repository
 
 import onion.gh0st.iMoodle.api.moodle.auth.SessionApiProvider
 import onion.gh0st.iMoodle.api.moodle.network.MoodleParams
-import onion.gh0st.iMoodle.api.moodle.network.appendMoodleToken
+import onion.gh0st.iMoodle.api.moodle.network.canonicalMoodleFileUrl
 import onion.gh0st.iMoodle.core.runCatchingCancellable
 import onion.gh0st.iMoodle.data.local.dao.NoOpOfflineCacheDao
 import onion.gh0st.iMoodle.data.local.dao.OfflineCacheDao
@@ -403,16 +403,16 @@ class MoodleForumRepository @Inject constructor(
      * Interpreta los adjuntos de un post.
      *
      * @param attachmentsArray Array `attachments`, o `null`.
-     * @return Lista de adjuntos con la URL autenticada.
+     * @return Lista de adjuntos con la URL canónica sin token.
      */
     private fun parseAttachments(attachmentsArray: JSONArray?): List<ForumAttachment> {
         if (attachmentsArray == null) return emptyList()
-        val auth = currentAuth()
+        val host = currentHost()
         return (0 until attachmentsArray.length()).mapNotNull { attachmentIndex ->
             val attachmentJson = attachmentsArray.optJSONObject(attachmentIndex) ?: return@mapNotNull null
             val rawUrl = attachmentJson.optString("fileurl", "")
             if (rawUrl.isEmpty()) return@mapNotNull null
-            val fileUrl = auth?.let { (token, host) -> rawUrl.appendMoodleToken(token, host) }
+            val fileUrl = host?.let { moodleHost -> rawUrl.canonicalMoodleFileUrl(moodleHost) }
                 ?: rawUrl
             ForumAttachment(
                 fileName = attachmentJson.optString("filename"),
@@ -424,14 +424,12 @@ class MoodleForumRepository @Inject constructor(
     }
 
     /**
-     * Devuelve el token y el host de la sesión activa.
+     * Devuelve el host de Moodle de la sesión activa.
      *
-     * @return Par `(token, host)`, o `null` si no hay sesión.
+     * @return Host de Moodle, o `null` si no hay sesión.
      */
-    private fun currentAuth(): Pair<String, String>? {
-        val api = runCatching { sessionApi.requireApi() }.getOrNull() ?: return null
-        return api.token.value to api.config.moodleHost
-    }
+    private fun currentHost(): String? =
+        runCatching { sessionApi.requireApi().config.moodleHost }.getOrNull()
 
     /**
      * Clave de caché de las discusiones de un foro.

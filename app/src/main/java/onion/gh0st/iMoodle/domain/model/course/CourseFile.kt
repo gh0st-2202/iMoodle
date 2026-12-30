@@ -18,14 +18,14 @@ import java.util.Locale
  *
  * ## Sobre la URL de descarga
  *
- * El campo `fileUrl` **ya lleva** el token de Moodle incorporado
- * cuando apunta al propio Moodle. La app lo usa tanto para abrir el
+ * El campo `fileUrl` apunta a la URL canónica del archivo en Moodle
+ * (`pluginfile.php`) **sin token**. La app lo usa tanto para abrir el
  * archivo en el WebView como para descargarlo a la caché antes de
  * entregarlo a otra aplicación.
  *
- * El token se añade en el repositorio con `appendMoodleToken`, que
- * además se asegura de no añadirlo si la URL apunta a otro host (por
- * seguridad: no queremos regalar el token a un servidor externo).
+ * Las descargas se autentican con las cookies de la sesión activa. El
+ * repositorio normaliza la URL con `canonicalMoodleFileUrl`, que quita
+ * cualquier token de la query y no toca URLs de hosts externos.
  *
  * ## Sobre el nombre del archivo
  *
@@ -37,8 +37,7 @@ import java.util.Locale
  *
  * @property fileName Nombre del archivo tal cual lo envía Moodle.
  *   Puede contener caracteres no seguros para el sistema de archivos.
- * @property fileUrl URL absoluta de descarga. Lleva token si apunta
- *   al propio Moodle.
+ * @property fileUrl URL absoluta de descarga sin token.
  * @property fileSize Tamaño en bytes. `0` si Moodle no lo informa.
  * @property mimeType Tipo MIME del archivo (`"application/pdf"`,
  *   `"image/jpeg"`, etc.), o `null` si no se conoce.

@@ -3,10 +3,12 @@ package onion.gh0st.iMoodle.data.files
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.test.runTest
-import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import onion.gh0st.iMoodle.api.moodle.auth.MoodleSessionProvider
+import onion.gh0st.iMoodle.api.moodle.network.MoodleSession
 import onion.gh0st.iMoodle.domain.model.course.CourseFile
+import onion.gh0st.iMoodle.fakes.TestSessions
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -32,7 +34,13 @@ class AndroidCourseFileCacheTest {
     fun setUp() {
         server = MockWebServer()
         server.start()
-        cache = AndroidCourseFileCache(OkHttpClient(), context)
+        val session = TestSessions.moodle()
+        cache = AndroidCourseFileCache(
+            sessionProvider = object : MoodleSessionProvider {
+                override fun currentSession(): MoodleSession = session
+            },
+            context = context,
+        )
     }
 
     @After

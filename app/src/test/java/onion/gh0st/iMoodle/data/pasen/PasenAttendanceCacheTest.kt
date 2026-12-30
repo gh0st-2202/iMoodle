@@ -3,6 +3,7 @@ package onion.gh0st.iMoodle.data.pasen
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.test.runTest
+import onion.gh0st.iMoodle.data.auth.KeystoreCipher
 import onion.gh0st.iMoodle.domain.model.pasen.PasenAbsence
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,6 +14,8 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.security.MessageDigest
+import javax.crypto.KeyGenerator
 
 /**
  * Tests de [PasenAttendanceCache].
@@ -24,7 +27,10 @@ import org.robolectric.RobolectricTestRunner
 class PasenAttendanceCacheTest {
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val cache = PasenAttendanceCache(context)
+    private val cipher = KeystoreCipher(
+        KeyGenerator.getInstance("AES").apply { init(256) }.generateKey(),
+    )
+    private val cache = PasenAttendanceCache(context, cipher)
 
     @Before
     fun setUp() = runTest {
@@ -48,7 +54,7 @@ class PasenAttendanceCacheTest {
     fun `a new instance reads attendance from disk`() = runTest {
         cache.put("12345678Z", listOf(ABSENCE))
 
-        val freshCache = PasenAttendanceCache(context)
+        val freshCache = PasenAttendanceCache(context, cipher)
 
         assertEquals(listOf(ABSENCE), freshCache.get("12345678Z")?.absences)
     }
@@ -57,7 +63,7 @@ class PasenAttendanceCacheTest {
     fun `peek reads the cache without needing get first`() = runTest {
         cache.put("ana", listOf(ABSENCE))
 
-        val freshCache = PasenAttendanceCache(context)
+        val freshCache = PasenAttendanceCache(context, cipher)
         val snapshot = checkNotNull(freshCache.peek("ana"))
 
         assertEquals(listOf(ABSENCE), snapshot.absences)
@@ -143,13 +149,35 @@ class PasenAttendanceCacheTest {
 
     @Test
     fun `a corrupt cache is treated as missing`() = runTest {
-        context.getSharedPreferences("imoodle_pasen_attendance_cache", Context.MODE_PRIVATE)
+        context.getSharedPreferences("imoodle_pasen_attendance_cache_v2", Context.MODE_PRIVATE)
             .edit()
-            .putString("absences_ana", "<html>")
+            .putString("absences_${sha256Hex("ana")}", "<html>")
             .commit()
-        val freshCache = PasenAttendanceCache(context)
+        val freshCache = PasenAttendanceCache(context, cipher)
 
         assertNull(freshCache.get("ana"))
+    }
+
+    @Test
+    fun `attendance is encrypted and the username is not stored in clear`() = runTest {
+        cache.put("12345678Z", listOf(ABSENCE))
+
+        val prefs = context.getSharedPreferences(
+            "imoodle_pasen_attendance_cache_v2",
+            Context.MODE_PRIVATE,
+        )
+        val entries = prefs.all.entries
+
+        assertEquals(2, entries.size)
+        entries.forEach { (key, value) ->
+            val stored = value as String
+            assertFalse(key.contains("12345678Z"))
+            assertFalse(stored.contains("12345678Z"))
+            assertFalse(stored.contains("Acceso a datos"))
+            assertFalse(stored.contains("García"))
+            assertFalse(stored.contains("Falta"))
+            assertFalse(stored.contains("absences"))
+        }
     }
 
     @Test
@@ -163,6 +191,11 @@ class PasenAttendanceCacheTest {
     }
 
     private companion object {
+        fun sha256Hex(value: String): String =
+            MessageDigest.getInstance("SHA-256")
+                .digest(value.toByteArray(Charsets.UTF_8))
+                .joinToString(separator = "") { byte -> "%02x".format(byte) }
+
         val ABSENCE = PasenAbsence(
             date = "02/12/2026",
             subject = "Acceso a datos",

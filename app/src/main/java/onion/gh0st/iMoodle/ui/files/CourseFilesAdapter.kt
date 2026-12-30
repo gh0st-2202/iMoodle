@@ -9,6 +9,7 @@ import onion.gh0st.iMoodle.R
 import onion.gh0st.iMoodle.databinding.ItemFileBinding
 import onion.gh0st.iMoodle.domain.model.course.CourseFile
 import onion.gh0st.iMoodle.ui.common.FormatUtils
+import onion.gh0st.iMoodle.ui.common.setModuleIcon
 
 /**
  * Adapter de la lista de archivos de un módulo.
@@ -54,7 +55,7 @@ class CourseFilesAdapter(
         fun bind(file: CourseFile) = with(binding) {
             txtFileName.text = file.fileName
             txtFileSize.text = FormatUtils.formatFileSize(file.fileSize)
-            imgFileIcon.setImageResource(file.listIconRes())
+            imgFileIcon.setModuleIcon(file.listIconRes())
             root.setOnClickListener { onFileClick(file) }
         }
     }

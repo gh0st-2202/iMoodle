@@ -293,7 +293,7 @@ class AssignmentDetailViewModelTest {
         val vm = createViewModel()
         val file = CourseFile(
             fileName = "apuntes.pdf",
-            fileUrl = "https://example.com/apuntes.pdf?token=x",
+            fileUrl = "https://example.com/apuntes.pdf",
             fileSize = 1024,
             mimeType = "application/pdf",
             timeModified = 0,

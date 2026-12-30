@@ -1,6 +1,7 @@
 package onion.gh0st.iMoodle.core
 
 import android.content.Context
+import androidx.annotation.DrawableRes
 import androidx.core.content.ContextCompat
 import onion.gh0st.iMoodle.R
 
@@ -86,6 +87,38 @@ object ModuleIconColors {
      */
     fun resolveColor(context: Context, key: String, defaultRes: Int): Int =
         ContextCompat.getColor(context, resolveRes(context, key, defaultRes))
+
+    /**
+     * Colores por defecto asociados a cada drawable de familia.
+     *
+     * Se usa para que cualquier pantalla que pinte un icono de módulo o
+     * de archivo aplique el mismo color configurable sin duplicar el
+     * mapeo entre drawable, clave de preferencia y recurso por defecto.
+     */
+    private val ICON_DEFAULTS: Map<Int, Pair<String, Int>> = mapOf(
+        R.drawable.ic_courses to (ThemePreferences.KEY_ICON_COURSES to R.color.modulo_icon_courses),
+        R.drawable.ic_messages to (ThemePreferences.KEY_ICON_MESSAGES to R.color.modulo_icon_messages),
+        R.drawable.ic_glossary to (ThemePreferences.KEY_ICON_GLOSSARY to R.color.modulo_icon_glossary),
+        R.drawable.ic_wiki to (ThemePreferences.KEY_ICON_WIKI to R.color.modulo_icon_wiki),
+        R.drawable.ic_folder to (ThemePreferences.KEY_ICON_FOLDER to R.color.modulo_icon_folder),
+        R.drawable.ic_web to (ThemePreferences.KEY_ICON_WEB to R.color.modulo_icon_web),
+        R.drawable.ic_file_open to (ThemePreferences.KEY_ICON_FILE to R.color.modulo_icon_file),
+        R.drawable.ic_quiz to (ThemePreferences.KEY_ICON_QUIZ to R.color.modulo_icon_quiz),
+        R.drawable.ic_scrom to (ThemePreferences.KEY_ICON_SCRUM to R.color.modulo_icon_scrom),
+    )
+
+    /**
+     * Resuelve el color configurado para el drawable de una familia.
+     *
+     * @param context Contexto para leer las preferencias y el tema.
+     * @param iconRes Drawable del icono de familia.
+     * @return El color (ARGB) resuelto, o `null` si el drawable no
+     *   pertenece a ninguna familia configurable.
+     */
+    fun resolveIconColor(context: Context, @DrawableRes iconRes: Int): Int? =
+        ICON_DEFAULTS[iconRes]?.let { (key, defaultRes) ->
+            resolveColor(context, key, defaultRes)
+        }
 
     /**
      * Guarda la opción elegida para una familia.

@@ -1,5 +1,7 @@
 package onion.gh0st.iMoodle.domain.model.auth
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
 /**
  * Catálogo de errores que pueden ocurrir durante el proceso de
  * autenticación completo contra la Junta (CAS + Moodle).
@@ -127,11 +129,14 @@ sealed class AuthException(message: String, cause: Throwable? = null) :
      * Si esa redirección no contiene la palabra `token=`, el flujo ha
      * cambiado y no podemos extraerlo.
      *
-     * @param location Valor de la cabecera `Location` recibida. Se
-     *   incluye en el mensaje para depuración.
+     * @param location Valor de la cabecera `Location` recibida. Solo
+     *   se incluye host y path en el mensaje para depuración, nunca la
+     *   query.
      */
     class NoRedirectToken(location: String) : AuthException(
-        "No hay 'token=' en la redirección: $location",
+        "No hay 'token=' en la redirección: " +
+            (location.toHttpUrlOrNull()?.let { "${it.host}${it.encodedPath}" }
+                ?: "Location omitida"),
     )
 
     /**

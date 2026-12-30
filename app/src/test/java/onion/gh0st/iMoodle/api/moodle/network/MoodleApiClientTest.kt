@@ -46,7 +46,7 @@ class MoodleApiClientTest {
 
     /** Moodle acepta solo el token "new"; con cualquier otro responde `invalidtoken`. */
     private fun expiredUnlessNew(request: Request): Response =
-        if (request.url.queryParameter("wstoken") == "new") {
+        if (formToken(request) == "new") {
             FakeHttp.response(request, okBody)
         } else {
             FakeHttp.response(request, FakeHttp.INVALID_TOKEN_JSON)
@@ -234,15 +234,56 @@ class MoodleApiClientTest {
     // --- Modo POST (cuerpo de formulario) ---
 
     /**
+     * Lee el valor de un campo del cuerpo de una petición `POST`.
+     *
+     * @param request Petición con cuerpo `application/x-www-form-urlencoded`.
+     * @param name Nombre del campo.
+     * @return El valor enviado, o `null` si no existe.
+     */
+    private fun formValue(request: Request, name: String): String? {
+        val form = request.body as? FormBody ?: return null
+        val index = (0 until form.size).firstOrNull { form.name(it) == name } ?: return null
+        return form.value(index)
+    }
+
+    /**
      * Lee el valor del campo `wstoken` del cuerpo de una petición `POST`.
      *
      * @param request Petición con cuerpo `application/x-www-form-urlencoded`.
      * @return El token enviado, o `null` si no hay cuerpo de formulario.
      */
-    private fun formToken(request: Request): String? {
-        val form = request.body as? FormBody ?: return null
-        val index = (0 until form.size).firstOrNull { form.name(it) == "wstoken" } ?: return null
-        return form.value(index)
+    private fun formToken(request: Request): String? = formValue(request, "wstoken")
+
+    @Test
+    fun `callREST sends the token and parameters in the body without query`() = runTest {
+        var requestMethod = ""
+        var requestUrl = ""
+        var sentToken: String? = null
+        var sentFunction: String? = null
+        var sentFormat: String? = null
+        var sentParam: String? = null
+        val api = client(handler = { request ->
+            requestMethod = request.method
+            requestUrl = request.url.toString()
+            sentToken = formValue(request, "wstoken")
+            sentFunction = formValue(request, "wsfunction")
+            sentFormat = formValue(request, "moodlewsrestformat")
+            sentParam = formValue(request, "a")
+            FakeHttp.response(request, okBody)
+        })
+
+        api.callREST("core_x", MoodleParams().apply { put("a", "b") })
+
+        assertEquals("POST", requestMethod)
+        assertEquals(
+            "${MoodleConfig(provinciaSlug = "cordoba").moodleBase}/webservice/rest/server.php",
+            requestUrl,
+        )
+        assertFalse("La URL no debe llevar query", requestUrl.contains("?"))
+        assertEquals("old", sentToken)
+        assertEquals("core_x", sentFunction)
+        assertEquals("json", sentFormat)
+        assertEquals("b", sentParam)
     }
 
     @Test
@@ -264,14 +305,21 @@ class MoodleApiClientTest {
 
     @Test
     fun `form body call sends the token in the body and not in the url`() = runTest {
+        var requestMethod = ""
         var requestUrl = ""
+        var sentToken: String? = null
         val api = client(handler = { request ->
+            requestMethod = request.method
             requestUrl = request.url.toString()
+            sentToken = formToken(request)
             FakeHttp.response(request, okBody)
         })
 
         api.callRESTWithFormBody("core_x", mapOf("a" to "b"))
 
+        assertEquals("POST", requestMethod)
+        assertFalse("La URL no debe llevar query", requestUrl.contains("?"))
         assertFalse("El token no debe ir en la URL", requestUrl.contains("wstoken"))
+        assertEquals("old", sentToken)
     }
 }

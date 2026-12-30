@@ -2,9 +2,12 @@ package onion.gh0st.iMoodle.api.moodle.auth
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
+import okhttp3.FormBody
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import onion.gh0st.iMoodle.api.moodle.auth.AuthCookieHandover
 import onion.gh0st.iMoodle.api.moodle.auth.StoredCasCookie
+import onion.gh0st.iMoodle.api.moodle.config.MoodleConfig
 import onion.gh0st.iMoodle.domain.model.session.JuntaCredentials
 import onion.gh0st.iMoodle.domain.model.session.Provincia
 import onion.gh0st.iMoodle.domain.model.session.StoredSession
@@ -201,19 +204,35 @@ class MoodleAuthRepositoryTest {
     }
 
     @Test
-    fun `token is url encoded when probing`() = runTest {
+    fun `token is sent in the form body as POST without query`() = runTest {
         seedStored(token = "a b+c")
+        var requestMethod = ""
+        var requestUrl = ""
         var sentToken: String? = null
+        var sentFunction: String? = null
+        var sentFormat: String? = null
         val repo = createRepo(
-            FakeHttp.client {
-                sentToken = it.url.queryParameter("wstoken")
-                FakeHttp.response(it, "{}")
+            FakeHttp.client { request ->
+                requestMethod = request.method
+                requestUrl = request.url.toString()
+                sentToken = formValue(request, "wstoken")
+                sentFunction = formValue(request, "wsfunction")
+                sentFormat = formValue(request, "moodlewsrestformat")
+                FakeHttp.response(request, "{}")
             },
         )
 
         repo.tryAutoLogin()
 
+        assertEquals("POST", requestMethod)
+        assertEquals(
+            "${MoodleConfig(provinciaSlug = "cordoba").moodleBase}/webservice/rest/server.php",
+            requestUrl,
+        )
+        assertFalse("La URL no debe llevar query", requestUrl.contains("?"))
         assertEquals("a b+c", sentToken)
+        assertEquals("core_webservice_get_site_info", sentFunction)
+        assertEquals("json", sentFormat)
     }
 
     @Test
@@ -241,6 +260,19 @@ class MoodleAuthRepositoryTest {
         assertEquals("fresh-token", recovered?.wstoken)
         assertEquals("fresh-token", tokenStore.load(Provincia.CORDOBA.slug)?.wstoken)
         assertFalse("Las cookies válidas no deben provocar un login completo", loginAttempted)
+    }
+
+    /**
+     * Lee el valor de un campo del cuerpo de una petición `POST`.
+     *
+     * @param request Petición con cuerpo `application/x-www-form-urlencoded`.
+     * @param name Nombre del campo.
+     * @return El valor enviado, o `null` si no existe.
+     */
+    private fun formValue(request: Request, name: String): String? {
+        val form = request.body as? FormBody ?: return null
+        val index = (0 until form.size).firstOrNull { form.name(it) == name } ?: return null
+        return form.value(index)
     }
 
     /**

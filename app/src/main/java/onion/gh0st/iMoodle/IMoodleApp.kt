@@ -5,8 +5,18 @@ import android.app.Application
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.webkit.WebView
+import androidx.hilt.work.HiltWorkerFactory
 import androidx.lifecycle.ProcessLifecycleOwner
+import androidx.work.Configuration
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import dagger.hilt.android.HiltAndroidApp
+import okhttp3.OkHttpClient
+import onion.gh0st.iMoodle.api.moodle.auth.MoodleSessionProvider
+import onion.gh0st.iMoodle.api.moodle.network.SessionAwareCallFactory
 import onion.gh0st.iMoodle.core.AppIconManager
 import onion.gh0st.iMoodle.data.auth.AppLockManager
 import javax.inject.Inject
@@ -56,10 +66,34 @@ import javax.inject.Inject
  * Hilt conecta automáticamente los módulos con los consumidores.
  */
 @HiltAndroidApp
-class IMoodleApp : Application() {
+class IMoodleApp : Application(), SingletonImageLoader.Factory, Configuration.Provider {
 
     @Inject
     lateinit var appLockManager: AppLockManager
+
+    @Inject
+    lateinit var moodleSessionProvider: MoodleSessionProvider
+
+    @Inject
+    lateinit var baseHttpClient: OkHttpClient
+
+    @Inject
+    lateinit var hiltWorkerFactory: HiltWorkerFactory
+
+    /**
+     * Configuración de `WorkManager` con la fábrica de trabajadores de
+     * Hilt.
+     *
+     * Sin [HiltWorkerFactory], los trabajadores anotados con
+     * `@HiltWorker` no pueden recibir sus dependencias y `WorkManager`
+     * fallaría al instanciarlos. El inicializador por defecto se
+     * desactiva en `AndroidManifest.xml` para que esta configuración
+     * sea la única que se use.
+     */
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder()
+            .setWorkerFactory(hiltWorkerFactory)
+            .build()
 
     /** Contador de Activities resumidas; `0` significa «app en segundo plano». */
     private var resumedActivities = 0
@@ -78,6 +112,7 @@ class IMoodleApp : Application() {
      */
     override fun onCreate() {
         super.onCreate()
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         AppIconManager.syncSavedIcon(this)
         ProcessLifecycleOwner.get().lifecycle.addObserver(appLockManager)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
@@ -121,6 +156,30 @@ class IMoodleApp : Application() {
             override fun onActivityDestroyed(activity: Activity) = Unit
         })
     }
+
+    /**
+     * Crea el `ImageLoader` singleton de Coil usando [SessionAwareCallFactory].
+     *
+     * Las imágenes de Moodle se descargan con el cliente de la sesión
+     * activa (para llevar sus cookies); el resto de hosts usan el cliente
+     * HTTP global.
+     *
+     * @param context Contexto de la aplicación.
+     * @return Cargador de imágenes configurado.
+     */
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        ImageLoader.Builder(context)
+            .components {
+                add(
+                    OkHttpNetworkFetcherFactory(
+                        callFactory = SessionAwareCallFactory(
+                            sessionProvider = moodleSessionProvider,
+                            baseClient = baseHttpClient,
+                        ),
+                    ),
+                )
+            }
+            .build()
 
     private companion object {
         /** Margen para no confundir una transición entre pantallas con un salto al escritorio. */

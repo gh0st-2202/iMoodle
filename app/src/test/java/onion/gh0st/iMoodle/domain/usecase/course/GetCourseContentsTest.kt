@@ -151,7 +151,7 @@ class GetCourseContentsTest {
 
     private fun file() = CourseFile(
         fileName = "file.pdf",
-        fileUrl = "https://example.com/file.pdf?token=x",
+        fileUrl = "https://example.com/file.pdf",
         fileSize = 1024,
         mimeType = "application/pdf",
         timeModified = 0,

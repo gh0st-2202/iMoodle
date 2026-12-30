@@ -2,7 +2,9 @@ package onion.gh0st.iMoodle.api.moodle.repository
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
+import okhttp3.FormBody
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import onion.gh0st.iMoodle.api.moodle.config.MoodleConfig
 import onion.gh0st.iMoodle.api.moodle.network.MoodleApiClient
 import onion.gh0st.iMoodle.api.moodle.network.MoodleApiException
@@ -45,7 +47,20 @@ class MoodleAssignmentRepositoryTest {
         assertEquals("<p>Buen trabajo</p>", detail.feedbackComment)
         assertEquals(1, detail.gradedFiles.size)
         assertEquals("corregido.pdf", detail.gradedFiles.single().fileName)
-        assertTrue(detail.gradedFiles.single().fileUrl.contains("token=test_token"))
+        assertEquals(
+            "https://educacionadistancia.juntadeandalucia.es/pluginfile.php/1/corregido.pdf?forcedownload=1",
+            detail.gradedFiles.single().fileUrl,
+        )
+        assertEquals("enunciado.pdf", detail.files.single().fileName)
+        assertEquals(
+            "https://educacionadistancia.juntadeandalucia.es/pluginfile.php/1/enunciado.pdf?rev=4",
+            detail.files.single().fileUrl,
+        )
+        assertEquals("entrega.pdf", detail.submissionFiles.single().fileName)
+        assertEquals(
+            "https://educacionadistancia.juntadeandalucia.es/pluginfile.php/1/entrega.pdf",
+            detail.submissionFiles.single().fileUrl,
+        )
     }
 
     @Test
@@ -190,7 +205,13 @@ class MoodleAssignmentRepositoryTest {
         submission: String?,
     ): MoodleAssignmentRepository {
         val client = FakeHttp.client { request ->
-            when (request.url.queryParameter("wsfunction")) {
+            check(request.method == "POST") { "Se esperaba POST: ${request.url}" }
+            val token = formValue(request, "wstoken")
+            val function = formValue(request, "wsfunction")
+            val format = formValue(request, "moodlewsrestformat")
+            check(token == "test_token") { "wstoken inesperado: $token" }
+            check(format == "json") { "moodlewsrestformat inesperado: $format" }
+            when (function) {
                 "mod_assign_get_assignments" ->
                     if (assignments == null) throw IOException("offline")
                     else FakeHttp.response(request, assignments)
@@ -199,10 +220,23 @@ class MoodleAssignmentRepositoryTest {
                     if (submission == null) throw IOException("offline")
                     else FakeHttp.response(request, submission)
 
-                else -> error("wsfunction inesperado: ${request.url}")
+                else -> error("wsfunction inesperado: $function")
             }
         }
         return MoodleAssignmentRepository(FakeSessionApiProvider(api(client)))
+    }
+
+    /**
+     * Lee el valor de un campo del cuerpo de una petición `POST`.
+     *
+     * @param request Petición con cuerpo `application/x-www-form-urlencoded`.
+     * @param name Nombre del campo.
+     * @return El valor enviado, o `null` si no existe.
+     */
+    private fun formValue(request: Request, name: String): String? {
+        val form = request.body as? FormBody ?: return null
+        val index = (0 until form.size).firstOrNull { form.name(it) == name } ?: return null
+        return form.value(index)
     }
 
     private fun api(client: OkHttpClient): MoodleApiClient = MoodleApiClient(
@@ -283,7 +317,16 @@ class MoodleAssignmentRepositoryTest {
                       "duedate": 1800000000,
                       "allowsubmissionsfromdate": 1700000000,
                       "cutoffdate": 0,
-                      "grade": 10.0
+                      "grade": 10.0,
+                      "introattachments": [
+                        {
+                          "filename": "enunciado.pdf",
+                          "fileurl": "https://educacionadistancia.juntadeandalucia.es/webservice/pluginfile.php/1/enunciado.pdf?token=legacy-token&rev=4",
+                          "filesize": 1111,
+                          "mimetype": "application/pdf",
+                          "timemodified": 1790000000
+                        }
+                      ]
                     }
                   ]
                 }
@@ -297,7 +340,27 @@ class MoodleAssignmentRepositoryTest {
                 "submission": {
                   "id": 9001,
                   "status": "submitted",
-                  "timemodified": 1790000000
+                  "timemodified": 1790000000,
+                  "plugins": [
+                    {
+                      "type": "file",
+                      "name": "Archivos",
+                      "fileareas": [
+                        {
+                          "area": "submission_files",
+                          "files": [
+                            {
+                              "filename": "entrega.pdf",
+                              "fileurl": "https://educacionadistancia.juntadeandalucia.es/webservice/pluginfile.php/1/entrega.pdf?token=legacy-token",
+                              "filesize": 2222,
+                              "mimetype": "application/pdf",
+                              "timemodified": 1790000000
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
                 },
                 "graded": true,
                 "cansubmit": false
@@ -327,7 +390,7 @@ class MoodleAssignmentRepositoryTest {
                         "files": [
                           {
                             "filename": "corregido.pdf",
-                            "fileurl": "https://educacionadistancia.juntadeandalucia.es/pluginfile.php/1/corregido.pdf",
+                            "fileurl": "https://educacionadistancia.juntadeandalucia.es/webservice/pluginfile.php/1/corregido.pdf?token=legacy-token&forcedownload=1",
                             "filesize": 1234,
                             "mimetype": "application/pdf",
                             "timemodified": 1790000000

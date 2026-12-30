@@ -1,6 +1,6 @@
 [versions]
 # Herramientas de build
-agp = "9.4.1"
+agp = "9.5.3"
 ksp = "2.3.14"
 viewbinding = "9.4.0"
 
@@ -20,6 +20,7 @@ work = "2.10.5"
 
 # Persistencia e inyección
 hilt = "2.60.1"
+hiltWork = "1.4.0"
 room = "2.8.5"
 
 # Red e imágenes
@@ -30,6 +31,7 @@ coil = "3.4.0"
 
 # UI
 markwon = "4.6.2"
+jsoup = "1.18.3"
 
 # Tests
 junit = "4.13.2"
@@ -63,6 +65,8 @@ androidx-room-testing = { module = "androidx.room:room-testing", version.ref = "
 # Hilt
 hilt-android = { module = "com.google.dagger:hilt-android", version.ref = "hilt" }
 hilt-android-compiler = { module = "com.google.dagger:hilt-android-compiler", version.ref = "hilt" }
+hilt-work = { module = "androidx.hilt:hilt-work", version.ref = "hiltWork" }
+hilt-compiler = { module = "androidx.hilt:hilt-compiler", version.ref = "hiltWork" }
 
 # Red e imágenes
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
@@ -73,6 +77,9 @@ coil-svg = { module = "io.coil-kt.coil3:coil-svg", version.ref = "coil" }
 
 # Markdown
 markwon-core = { module = "io.noties.markwon:core", version.ref = "markwon" }
+
+# HTML
+jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }
 
 # Concurrencia
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }

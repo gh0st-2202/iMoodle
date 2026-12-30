@@ -4,7 +4,7 @@
 
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.x-blueviolet?logo=kotlin)](https://kotlinlang.org)
 [![Android](https://img.shields.io/badge/Android-API%2028%2B-green?logo=android)](https://developer.android.com)
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-2.13-blue)](./app/build.gradle.kts)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-2.14-blue)](./app/build.gradle.kts)
 [![Estado](https://img.shields.io/badge/estado-funcional-brightgreen)]()
 
 ---
@@ -40,9 +40,10 @@ Una sola sesión de la Junta de Andalucía (IdEA / CAS) autentica contra ambos s
 - 📝 **Wikis**: lee sus páginas y edita su contenido cuando Moodle lo permite, además de crear páginas nuevas. La acción de editar solo aparece si el servidor informa de que tienes permiso.
 - 📅 Agenda de los próximos 30 días con eventos del calendario. Cada evento abre su pantalla nativa cuando la app la conoce (tarea, foro, cuestionario, página o libro) y, si no, el WebView autenticado de Moodle.
 - 📤 **Entrega de tareas**: texto en línea y archivos del teléfono, conservando o quitando los ya entregados, con confirmación antes de sustituir una entrega y opción de borrarla. Si Moodle rechaza la entrega (por ejemplo, plazo cerrado) se muestra el motivo.
+- ⬇️ **Descargar archivos en segundo plano**: los archivos de un curso, carpeta o adjunto de tarea se pueden guardar en Descargas mediante un trabajador de `WorkManager` que usa la sesión activa (cookies, sin `wstoken` en la URL), con notificación de progreso y de resultado. En Android 10+ se guarda con `MediaStore` sin permisos; en Android 9, en el directorio privado de Descargas de la app. La descarga sigue aunque la app pase a segundo plano o se cierre la pantalla.
 - 💭 **Comentarios de la entrega**: lee, escribe y borra tus comentarios en el hilo de la tarea.
-- 🧩 **Cuestionarios**: detalle con fechas, tiempo límite, mejor nota, retroalimentación y reglas de acceso; intentos nativos página a página con autoguardado y temporizador; revisión de los intentos entregados. Si el cuestionario usa un comportamiento o un tipo de pregunta que la app no puede reproducir, se avisa y se ofrece continuar en el WebView autenticado de Moodle.
-- 🔗 **Enlaces de Moodle, dentro de la app**: los enlaces de descripciones, páginas, libros, wikis, foros, glosarios y tareas se abren en un WebView integrado con la sesión ya iniciada. El WebView oculta la cabecera del centro, el menú del sitio, las notificaciones, el correo, las pestañas de curso y el botón de información del pie para dejar el contenido limpio. Los enlaces externos se abren en otro WebView y el botón de la toolbar permite abrirlos en el navegador del sistema previa confirmación. Los enlaces que el usuario pulsa dentro de Moodle o de un SCORM (`target="_blank"` incluido) se abren también en ese WebView genérico; al pulsar Atrás se vuelve al punto exacto del contenido. Las redirecciones automáticas a otros hosts siguen bloqueándose.
+- 🧩 **Cuestionarios**: detalle con fechas, tiempo límite, mejor nota, retroalimentación y reglas de acceso; intentos nativos página a página con autoguardado y temporizador; revisión de los intentos entregados. El HTML de preguntas y bloques se sanea con una lista blanca antes de mostrarse (`QuizHtmlSanitizer`, Jsoup) y el intento prescinde del almacenamiento web. Si el cuestionario usa un comportamiento o un tipo de pregunta que la app no puede reproducir, se avisa y se ofrece continuar en el WebView autenticado de Moodle.
+- 🔗 **Enlaces de Moodle, dentro de la app**: los enlaces de descripciones, páginas, libros, wikis, foros, glosarios y tareas se abren en un WebView integrado con la sesión ya iniciada. El WebView oculta la cabecera del centro, el menú del sitio, las notificaciones, el correo, las pestañas de curso y el botón de información del pie para dejar el contenido limpio. Los enlaces externos se abren en otro WebView y el botón de la toolbar permite abrirlos en el navegador del sistema previa confirmación. Los enlaces que el usuario pulsa dentro de Moodle o de un SCORM (`target="_blank"` incluido) se abren también en ese WebView genérico; al pulsar Atrás se vuelve al punto exacto del contenido. Las redirecciones automáticas a otros hosts siguen bloqueándose. Los WebView tienen acceso a ficheros y contenido desactivado, bloquean el contenido mixto y activan el Safe Browsing de Android; las cookies de terceros están desactivadas y al cerrar sesión se borran cookies, almacenamiento web y caché.
 - 🎬 **SCORM**: se abre en el WebView autenticado de Moodle y entra directamente en el paquete. La cabecera y el interruptor del índice se ocultan para dejar más espacio al contenido, sin borrar elementos del DOM (los scripts del reproductor los necesitan).
 - ☰ **Menús de curso, tarea y módulos**: el detalle del curso reúne en un único menú ⋮ «Notas del curso», «Abrir en Moodle» y «Exportar curso»; el detalle de la tarea ofrece «Abrir en Moodle». Todas las pantallas de módulo (página, libro, wiki, foro, discusión, glosario, archivos, cuestionario y las actividades sin pantalla propia) añaden el mismo ⋮ con «Abrir en Moodle», para ver la versión completa en el WebView autenticado.
 - 📦 **Exportar curso**: desde el menú del detalle del curso descarga todos sus archivos y los empaqueta en un ZIP que conserva las carpetas de las unidades y de los módulos de tipo carpeta (`Actividades`, `Materiales`…). Si algún archivo falla, se omite avisando cuántos quedaron fuera. El ZIP se guarda donde elija el usuario con el selector de documentos del sistema, sin pedir permisos de almacenamiento.
@@ -59,7 +60,7 @@ Una sola sesión de la Junta de Andalucía (IdEA / CAS) autentica contra ambos s
 ### General
 - 👆 **Navegación por gestos**: desliza el dedo entre las cuatro pestañas de Cursos, Agenda, Horario y Perfil (en orientación vertical; desactivada en horizontal).
 - ⬅️ **Botón "atrás" del sistema** integrado con la navegación por gestos: nunca deja la pantalla en blanco al volver desde un detalle.
-- 🔄 **Actualizador interno**: la app te avisa de nuevas versiones, descarga el APK directamente desde GitHub y lo instala sin salir de la app (usa `FileProvider` + el instalador nativo de Android). Solo descarga de las *releases* del repositorio oficial y, si la descarga falla, te avisa sin cerrarse.
+- 🔄 **Actualizador interno**: la app te avisa de nuevas versiones, descarga el APK directamente desde GitHub y lo instala sin salir de la app (usa `FileProvider` + el instalador nativo de Android). Solo descarga de las *releases* del repositorio oficial, comprueba que la firma del APK coincida con la de la app instalada antes de abrir el instalador y, si la descarga o la firma fallan, te avisa sin cerrarse.
 - 📝 **Changelog en Markdown**: el diálogo de actualización renderiza el changelog del Release formateado (vía `Markwon`), igual que en GitHub.
 - 🔔 **Notificaciones locales** de tareas próximas a entregar (Regla de medianoche + Regla de oro, con soporte de DST). El permiso de alarmas exactas se pide una sola vez y, al concederlo, los recordatorios se reprograman sin reiniciar la app; también se recalculan si cambias de hora o de zona horaria.
 - 🌐 **Archivos por tipo**: HTML, texto e imágenes se abren en el WebView autenticado de Moodle (`forcedownload=0`). PDF, ZIP, DOCX y demás binarios se descargan en segundo plano a la caché y se abren con la app del sistema (visor de PDF, gestor de archivos, Office…). No hay botón de descarga por archivo.
@@ -72,9 +73,26 @@ Una sola sesión de la Junta de Andalucía (IdEA / CAS) autentica contra ambos s
 - 🎨 **Colores de los iconos del curso**: cada familia de actividad (tareas, foros, glosario, wiki, carpeta, enlaces, archivos, cuestionarios y SCORM) tiene su propio color, y se puede personalizar en Perfil › Opciones de la aplicación con un selector de 16 colores con su nombre (los 9 colores de familia y 7 tonos extra), igual que el de «Color principal». Cada opción del selector muestra el icono real pintado con ese color antes de elegirlo. La elección se guarda por recurso de color, así que cada icono adapta su tono al modo claro u oscuro; el círculo sigue la estética tonal Material (fondo al 12 % y borde al 30 % del color del icono).
 - 🖼️ **Icono del launcher por tema**: el color del icono en el escritorio sigue la paleta elegida. En Ajustes › Información de la app se muestra siempre un icono neutro en blanco y negro, porque Android no permite cambiar la identidad global del paquete en tiempo de ejecución.
 - 🔔 **Avisos con Snackbar**: los mensajes ya no son `Toast` del sistema, sino tarjetas con el logo y el color de acento de la paleta activa. Se muestran dentro de la pantalla y respetan el tema.
-- 🔐 **Bloqueo con huella digital**: protege toda la app al abrir o volver de segundo plano (con un margen de 5 segundos para acciones rápidas). Se activa/desactiva desde Perfil › Opciones de la aplicación con confirmación biométrica y se desactiva automáticamente al cerrar sesión. La pantalla de bloqueo reutiliza el fondo de login, las tarjetas de 16dp y el botón de la app, y respeta las 10 paletas.
+- 🔐 **Bloqueo con huella digital**: protege toda la app al abrir o volver de segundo plano (con un margen de 5 segundos para acciones rápidas). Se activa/desactiva desde Perfil › Opciones de la aplicación con confirmación biométrica y se desactiva automáticamente al cerrar sesión. La pantalla de bloqueo reutiliza el fondo de login, las tarjetas de 16dp y el botón de la app, y respeta las 10 paletas. Si la biometría o el PIN del dispositivo no están disponibles, la app **no se desbloquea sola**: en el login ofrece reintentar, usar credenciales o cerrar sesión, y en la pantalla de bloqueo muestra el error y permite cerrar sesión tras dos intentos.
 
 ---
+
+## 🆕 Novedades de la 2.14
+
+La versión **2.14** es una pasada de **endurecimiento de seguridad** y deuda técnica: cifra las cachés de iPasen con el Keystore, saca el `wstoken` de todas las URLs, endurece los WebView, limpia la sesión web al cerrar sesión, verifica la firma del APK antes de instalar, corrige el desbloqueo biométrico cuando la biometría no está disponible, migra las descargas a WorkManager, unifica el color de los iconos y actualiza la toolchain.
+
+- 🔒 **Cachés cifradas**: horario, perfil (incluida la foto de iPasen), calificaciones, faltas y actividades evaluables se guardan con **AES-256-GCM** y una clave del **Android Keystore** (`SecureValueStore`), en ficheros `*_v2`; las claves de usuario son hashes **SHA-256** del `username`, así que el NIF/NIE/IdEA no aparece en claro. Los ficheros y el directorio antiguos en claro (`*_cache`, `pasen_avatars`) se borran al actualizar; el avatar pasa a `pasen_avatars_v2/avatar_<hash>`.
+- 🚫 **Sin `wstoken` en URLs**: todas las llamadas REST de Moodle se envían por **POST** `application/x-www-form-urlencoded` con el token en el cuerpo; las URLs de archivos se normalizan a `/pluginfile.php` sin parámetro `token`. Las descargas, la exportación del curso, los avatares y las imágenes de Coil usan el cliente HTTP de la sesión activa (cookies), no el token en la URL. El logger de red recorta el cuerpo a 500 caracteres y redacta `wstoken`.
+- 🛡️ **WebView y cuestionarios más seguros**: acceso a ficheros y contenido desactivado, `MIXED_CONTENT_NEVER_ALLOW`, Safe Browsing en API 26+, cookies de terceros desactivadas y `removeAllCookies` + `flush` antes de inyectar las cookies de la sesión. El intento de cuestionario prescinde de `domStorage`. Las preguntas y bloques de revisión se sanean con **Jsoup** (`QuizHtmlSanitizer`: lista blanca de etiquetas, atributos y protocolos; sin scripts, formularios, iframes ni `on*`) y los títulos se escapan.
+- 🧹 **Logout limpio de verdad**: al cerrar sesión se borran también las cookies, el `WebStorage` y la caché del WebView (`WebViewSessionCleaner`), además de los datos locales y de la sesión de iPasen. La depuración web del WebView solo se activa en compilaciones `debug`.
+- 🔐 **Firma del APK verificada**: antes de abrir el instalador se comparan las huellas **SHA-256** de las firmas del APK descargado y de la app instalada. Si no coinciden o no se pueden leer, se muestra un aviso y no se abre el instalador (`ApkInstallResult.Rejected`).
+- 👆 **Biometría no disponible sin desbloqueo silencioso**: si el dispositivo no tiene huella/PIN configurado o falla la autenticación, la app ya no se desbloquea sola. En el login aparece un diálogo con «Reintentar», «Usar credenciales» y «Cerrar sesión»; en la pantalla de bloqueo se muestra el error, se ofrece reintentar y, tras dos intentos, cerrar sesión.
+- ⬇️ **Descargas con WorkManager**: las descargas de archivos dejan de usar `DownloadManager` y pasan a un `CoroutineWorker` con Hilt (`MoodleFileDownloadWorker`) que descarga con las cookies de la sesión y guarda en Descargas (`MediaStore.Downloads` en API 29+, directorio privado en API 28), con notificaciones de progreso y resultado en el canal «Descargas». La app configura WorkManager con `HiltWorkerFactory` (`Configuration.Provider`) y desactiva el inicializador por defecto.
+- 🎨 **Iconos con color unificado**: `ModuleIconColors.resolveIconColor` y `ImageView.setModuleIcon` centralizan el tintado por familia en detalle de curso, archivos, adjuntos de tareas, evaluables y calendario; la Agenda amplía su mapeo de tipos (`book`, `glossary`, `wiki`, `folder`/`course`, `page`/`url`, `resource`, `scorm`, `quiz` → `ic_quiz`).
+- 🔒 **Backups y manifest**: `android:allowBackup="false"` y exclusiones de `sharedpref`, `database`, `file` y `external` en `backup_rules.xml` y `data_extraction_rules.xml`; `LoginActivity` deja de ser exportada.
+- 🛠️ **Toolchain**: AGP **9.5.3**, Gradle **9.9.3**, Jsoup **1.18.3**, `hilt-work`/`hilt-compiler` **1.4.0** y `kotlin-gradle-plugin` **2.4.21** forzado en el `buildscript` raíz por CVE-2026-53914 (AGP 9.5.3 trae KGP 2.2.10 afectado; el bloque es temporal hasta AGP 9.6 estable).
+
+> La 2.14 está **en preparación**: compila, genera el APK y pasa **857 tests unitarios** en verde (2026-12-30). Quedan pendientes de ejecutar Lint, la verificación en dispositivo de sus cambios, subir `versionCode`/`versionName` a `214`/`2.14` en `app/build.gradle.kts` (aún figuran `213`/`2.13`), commitear y publicar el Release.
 
 ## 🆕 Novedades de la 2.13
 
@@ -117,7 +135,7 @@ La versión **2.11** añade la exportación completa de un curso, la foto de per
 - 📊 **Progreso y tolerancia a fallos**: la barra superior muestra «Exportando X de Y archivos…». Si un archivo no se puede descargar, se omite y el diálogo final indica cuántos quedaron fuera; el ZIP se genera igualmente.
 - 🗂️ **Apertura por tipo**: HTML, texto e imágenes se abren en el WebView autenticado con `forcedownload=0`. PDF, ZIP, DOCX y binarios se descargan en segundo plano a `cache/course_files/` y se entregan a la app externa correspondiente mediante `FileProvider`; si el dispositivo no tiene ninguna app compatible, se avisa. Se eliminó el icono y el diálogo de descarga por archivo; la exportación completa del curso sigue disponible en el menú. Se aplica también a los archivos de una carpeta y a los adjuntos de una tarea.
 - 💾 **Guardado con SAF**: al terminar, el selector de documentos del sistema permite elegir dónde guardar el ZIP, sin pedir permisos de almacenamiento. Los ZIP temporales viven en `cache/exports/` y se limpian al empezar otra exportación.
-- 🖼️ **Foto de perfil de iPasen**: el perfil usa la foto del alumno que devuelve iPasen, descargada como binario y cacheada en `cacheDir/pasen_avatars/`. Si la foto falla o no existe, se mantiene el avatar de Moodle. La caché se borra al cerrar sesión y se vuelve a consultar con el *pull-to-refresh*.
+- 🖼️ **Foto de perfil de iPasen**: el perfil usa la foto del alumno que devuelve iPasen, descargada como binario y cacheada cifrada en `cacheDir/pasen_avatars_v2/avatar_<hash>` (v2.14; antes `pasen_avatars/`). Si la foto falla o no existe, se mantiene el avatar de Moodle. La caché se borra al cerrar sesión y se vuelve a consultar con el *pull-to-refresh*.
 - ✅ **Entregas después de la fecha límite**: la app ya no bloquea una tarea solo porque haya pasado `duedate`. Moodle solo cierra la entrega con `cutoffdate`, con el bloqueo del profesor o por falta de permiso; la fecha límite únicamente marca la entrega como tardía. También se respeta una extensión concedida al alumno.
 
 > La 2.11 compila, pasa los 468 tests unitarios y Lint (0 errores / 80 avisos). La entrega después de `duedate` está verificada en dispositivo real; quedan pendientes de comprobación manual una exportación con un curso grande, la apertura de HTML/PDF/ZIP con sus apps correspondientes y el cambio visual de la foto de iPasen (con foto y sin foto).
@@ -201,7 +219,7 @@ Reglas que se respetan en todo el proyecto:
 - **`ui/` → `domain/`**: los ViewModels dependen de casos de uso, no de repositorios, y no tienen `Context`; emiten eventos con `@StringRes` y la vista resuelve el texto.
 - **`domain/` aislado**: sin `android.*`, `api.*`, `data.*` ni `ui.*` (solo tipos JVM como `java.io.File`).
 - **`data/` y `api/`**: implementan contratos de `domain/` y nunca importan `ui/`.
-- **Plataforma en su capa**: `FileProvider`, `Intent`, `CookieManager` y `AlarmManager` viven en `data/` o `notifications/`; diálogos, avisos Snackbar y `WebView`, en `ui/`.
+- **Plataforma en su capa**: `FileProvider`, `Intent`, `CookieManager`, `AlarmManager` y `WorkManager` viven en `data/` o `notifications/`; diálogos, avisos Snackbar y `WebView`, en `ui/`.
 
 ---
 
@@ -209,20 +227,22 @@ Reglas que se respetan en todo el proyecto:
 
 | Categoría | Tecnología |
 |---|---|
-| Lenguaje | Kotlin 2.2 (integrado en AGP) |
+| Lenguaje | Kotlin 2.4.21 forzado en el buildscript (AGP 9.5.3 trae 2.2.10; CVE-2026-53914) |
 | UI | Material 3 · ViewBinding · ViewPager2 |
 | Arquitectura | MVVM + Clean Architecture |
-| Inyección de dependencias | Hilt |
-| Persistencia local | Room + `SharedPreferences` (los datos sensibles, cifrados con el Keystore) |
-| Red | OkHttp 5.5 |
+| Inyección de dependencias | Hilt + Hilt Work 1.4.0 (`HiltWorkerFactory`) |
+| Persistencia local | Room + `SharedPreferences` para preferencias; cachés sensibles y credenciales cifradas con el Keystore (AES-256-GCM) |
+| Red | OkHttp 5.5 (REST de Moodle solo por POST form-urlencoded; descargas con cookies de sesión) |
 | Concurrencia | Coroutines + Flow |
-| Imágenes | Coil 3 (con `SvgDecoder` para patrones generados) |
+| Trabajo en segundo plano | WorkManager 2.10.5 (sincronización y descargas) |
+| Imágenes | Coil 3 (con `SvgDecoder` para patrones generados y `SessionAwareCallFactory`) |
 | Markdown | Markwon (changelog de actualizaciones) |
+| HTML | Jsoup 1.18.3 (saneado del HTML de cuestionarios) |
 | WebView | `android.webkit` + `androidx.webkit` 1.12.1 (oscurecimiento algorítmico) |
-| Actualizaciones | API de GitHub · FileProvider · Package Installer (`Intent.ACTION_VIEW`) |
+| Actualizaciones | API de GitHub · FileProvider · verificación de firma SHA-256 · Package Installer (`Intent.ACTION_VIEW`) |
 | Seguridad | Android Keystore directo (AES-256-GCM); sin `security-crypto`, que está deprecada |
 | Tests | JUnit 4 · MockK · Turbine |
-| Build | Gradle 9.9.1 · AGP 9.4.0 |
+| Build | Gradle 9.9.3 · AGP 9.5.3 |
 
 ---
 
@@ -257,7 +277,7 @@ También puedes abrir el proyecto en Android Studio y usar **Run ▶︎** como c
 
 > La app no se publica en Play Store. El APK generado es para uso personal.
 >
-> **Nota sobre actualizaciones**: para que el actualizador interno instale una nueva versión, el APK debe estar firmado con **el mismo keystore** que la versión ya instalada en el dispositivo. Android rechaza la actualización si las firmas no coinciden.
+> **Nota sobre actualizaciones**: para que el actualizador interno instale una nueva versión, el APK debe estar firmado con **el mismo keystore** que la versión ya instalada en el dispositivo. Desde la v2.14 la app compara las huellas SHA-256 de ambas firmas antes de abrir el instalador y muestra un aviso si no coinciden; Android, además, rechaza la actualización si las firmas no coinciden.
 
 ---
 
@@ -266,17 +286,18 @@ También puedes abrir el proyecto en Android Studio y usar **Run ▶︎** como c
 La app maneja datos sensibles, así que conviene explicar cómo se tratan:
 
 - **Credenciales de la Junta**: se guardan **cifradas** en el dispositivo con **AES-256-GCM**, con una clave que vive dentro del **Android Keystore** y nunca sale de él (`KeystoreCipher`). Se borran al hacer logout o si la Junta las rechaza (un error 5xx de la Junta **no** cuenta como rechazo).
-- **Tokens de Moodle**: se guardan cifrados del mismo modo. Son revocables y de corta duración. Al subir archivos, el token viaja en el cuerpo de la petición, nunca en la URL; al cargar el avatar, solo se añade si la imagen está alojada en el propio servidor de Moodle, nunca en un CDN externo.
-- **Cookies del CAS/Moodle**: se guardan cifradas con AES-256-GCM y la clave del Android Keystore (`EncryptedCasCookieStore`) y se borran al cerrar sesión. Permiten renovar el token con `launch.php` sin repetir el login completo ni provocar avisos por correo de Moodle.
+- **Tokens de Moodle**: se guardan cifrados del mismo modo. Son revocables y de corta duración. Desde la v2.14 **el token viaja siempre en el cuerpo** de las peticiones REST (`POST` form-urlencoded) y de las subidas multipart, **nunca en una URL**; las URLs de archivos se normalizan a `/pluginfile.php` sin `token` y las descargas, la exportación, los avatares y las imágenes de Coil se autentican con las cookies de la sesión. Las imágenes de hosts externos no llevan token ni cookies de Moodle.
+- **Cookies del CAS/Moodle**: se guardan cifradas con AES-256-GCM y la clave del Android Keystore (`EncryptedCasCookieStore`) y se borran al cerrar sesión. Permiten renovar el token con `launch.php` sin repetir el login completo ni provocar avisos por correo de Moodle. Al cerrar sesión también se borran las cookies, el almacenamiento web y la caché del WebView (`WebViewSessionCleaner`).
 - **Sesión de iPasen**: el token, las credenciales y el desafío de doble factor viven solo en memoria (`PasenAuthSession`) y se vacían al cerrar sesión; el diálogo de doble factor solo recibe el destino enmascarado.
-- **Cachés de horario, perfil, calificaciones, faltas y actividades evaluables**: se indexan por `username` de la Junta, en `SharedPreferences`. No contienen credenciales, pero sí datos personales (centro, fecha de nacimiento, notas…), por eso **se borran al cerrar sesión**. La foto de iPasen se guarda aparte en la caché interna (`cacheDir/pasen_avatars/`) y también se elimina al cerrar sesión. La preferencia de tema y el icono pendiente se guardan en un fichero aparte (`app_settings`) y no contienen datos personales. Las cachés de faltas y actividades evaluables caducan además a los 30 minutos.
-- **Bloqueo biométrico**: la preferencia se guarda en `imoodle_biometric_prefs` (SharedPrefs) y se desactiva al hacer logout. La app puede arrancar ya bloqueada si la huella estaba activa. El diálogo de confirmación del perfil no dispara un bloqueo falso aunque se tarde más de 5 segundos en autenticar.
+- **Cachés de horario, perfil, calificaciones, faltas y actividades evaluables**: se cifran con **AES-256-GCM** y la clave del Android Keystore (`SecureValueStore`) en ficheros `*_v2`, y se indexan por un **hash SHA-256** del `username` (el NIF/NIE/IdEA no queda en claro en el nombre de la clave). Contienen datos personales (centro, fecha de nacimiento, notas…), por eso **se borran al cerrar sesión**. La foto de iPasen se guarda cifrada aparte en la caché interna (`cacheDir/pasen_avatars_v2/avatar_<hash>`) y también se elimina al cerrar sesión; los ficheros/directorios antiguos en claro (`*_cache`, `pasen_avatars`) se borran al actualizar. La preferencia de tema y el icono pendiente se guardan en un fichero aparte (`app_settings`) y no contienen datos personales. Las cachés de faltas y actividades evaluables caducan además a los 30 minutos.
+- **Bloqueo biométrico**: la preferencia se guarda en `imoodle_biometric_prefs` (SharedPrefs) y se desactiva al hacer logout. La app puede arrancar ya bloqueada si la huella estaba activa. Si la biometría/PIN no están disponibles, la app **no se desbloquea sola**: el login ofrece reintentar, usar credenciales o cerrar sesión, y la pantalla de bloqueo muestra el error y permite cerrar sesión tras dos intentos. El diálogo de confirmación del perfil no dispara un bloqueo falso aunque se tarde más de 5 segundos en autenticar.
 - **Cursos favoritos**: se guardan **solo en el dispositivo** (`SharedPreferences`), sin enviar datos a ningún servidor externo.
-- **Datos de cursos, tareas y calendario**: se guardan en Room y se borran al hacer logout.
-- **Actualizaciones**: el APK descargado se guarda temporalmente en `cache/updates/` y se instala mediante `FileProvider` + el instalador nativo de Android. Solo se descarga si la URL pertenece a las *releases* del repositorio oficial de GitHub del proyecto, y Android rechaza instalar un APK firmado con otra clave.
-- **Actualizar desde una versión anterior**: al cambiar el almacenamiento cifrado (se abandona `EncryptedSharedPreferences`, deprecada) los datos guardados antes no se pueden migrar, así que **hay que iniciar sesión una vez** tras actualizar.
+- **Datos de cursos, tareas y calendario**: se guardan en Room y se borran al hacer logout. Los archivos descargados con WorkManager quedan en Descargas del sistema (Android 10+) o en el directorio externo propio de la app (Android 9).
+- **Backups**: `android:allowBackup="false"` y exclusión de `sharedpref`, `database`, `file` y `external` en `backup_rules.xml` y `data_extraction_rules.xml`, para no exportar credenciales, cachés ni descargas académicas a la nube o a otro dispositivo.
+- **Actualizaciones**: el APK descargado se guarda temporalmente en `cache/updates/`, se verifica que su firma **SHA-256** coincida con la de la app instalada y solo entonces se entrega mediante `FileProvider` + el instalador nativo de Android (que además exige la misma clave). Solo se descarga si la URL pertenece a las *releases* del repositorio oficial de GitHub del proyecto.
+- **Actualizar desde una versión anterior**: al cambiar el almacenamiento cifrado (se abandona `EncryptedSharedPreferences`, deprecada) los datos guardados antes no se pueden migrar, así que **hay que iniciar sesión una vez** tras actualizar. Las cachés de la v2.13 se borran al pasar a los ficheros `*_v2` cifrados y se regeneran desde la red.
 - **Sin telemetría**: la app no envía datos a ningún servidor propio. Todas las peticiones van directamente a los servidores de la Junta.
-- **Trazas de red**: solo se generan en compilaciones `debug`. Cubren exclusivamente los *web services* de Moodle (función, parámetros y JSON), nunca el login ni el CAS, y redactan los parámetros con `token`, `password`, `passwd` o `secret`; el `wstoken` no se registra.
+- **Trazas de red**: solo se generan en compilaciones `debug`. Cubren exclusivamente los *web services* de Moodle (función, parámetros y JSON recortado a 500 caracteres), nunca el login ni el CAS, y redactan los parámetros con `wstoken`, `token`, `password`, `passwd` o `secret`; el `wstoken` nunca se registra.
 - **Sin publicidad**: no hay SDKs de terceros que rastreen al usuario.
 
 Si detectas una vulnerabilidad, abre un *issue* describiéndola sin incluir datos reales.
@@ -297,14 +318,17 @@ app/src/main/java/onion/gh0st/iMoodle/
 ├── data/             Implementaciones de los contratos de dominio
 │   ├── auth/         Cifrado con Keystore y almacenes de tokens, credenciales y cookies CAS
 │   ├── favourites/   Almacenamiento local de cursos favoritos (SharedPreferences)
-│   ├── files/        Exportación a ZIP y caché para abrir archivos fuera (AndroidCourseArchiveWriter, AndroidCourseFileCache, AndroidExternalFileOpener)
+│   ├── files/        Exportación a ZIP, caché para abrir archivos fuera y descargas con WorkManager
+│   │                 (AndroidCourseArchiveWriter, AndroidCourseFileCache, AndroidExternalFileOpener,
+│   │                 MoodleFileDownloadWorker)
 │   ├── local/        Room (DAOs, entidades, migraciones)
-│   ├── pasen/        Caché de calificaciones (con observaciones), faltas y actividades evaluables de iPasen por usuario
-│   ├── schedule/     Caché de horario por usuario
-│   ├── session/      Sesión, caché de usuario y perfil (incluida la foto de iPasen; el limpiador de logout está en local/)
-│   ├── update/       Releases de GitHub, descarga del APK e instalación con FileProvider
-│   └── web/          Traducción de la sesión viva a un modelo de dominio para el WebView
-│                     y reutilización/persistencia de cookies CAS (DefaultWebCookieRefresher)
+│   ├── pasen/        Caché cifrada de calificaciones (con observaciones), faltas y actividades evaluables de iPasen
+│   ├── schedule/     Caché cifrada de horario por usuario
+│   ├── session/      Sesión, caché cifrada de usuario y perfil (incluida la foto de iPasen; el limpiador de logout está en local/)
+│   ├── update/       Releases de GitHub, descarga del APK, verificación de firma SHA-256 e instalación con FileProvider
+│   └── web/          Traducción de la sesión viva a un modelo de dominio para el WebView,
+│                     reutilización/persistencia de cookies CAS (DefaultWebCookieRefresher) y
+│                     limpieza de cookies/WebStorage/caché en logout (WebViewSessionCleaner)
 ├── domain/           Contratos de negocio
 │   ├── model/        Modelos (auth/, course/, forum/, glossary/, grade/, pasen/, wiki/, file/, session/, update/, web/…)
 │   ├── repository/   Contratos (completion/, file/, forum/, glossary/, grade/, pasen/, wiki/, session/, update/, web/…)
@@ -330,9 +354,11 @@ app/src/main/java/onion/gh0st/iMoodle/
     ├── profile/      ProfileFragment: selector de paleta, cambio de icono diferido y
     │                 colores de iconos con vista previa; AcademicDataFragment:
     │                 accesos a Calificaciones, Actividades evaluables y Faltas
+    ├── quiz/         QuizDetailFragment, QuizAttemptFragment, QuizReviewFragment y QuizHtmlSanitizer (Jsoup)
     ├── update/       UpdateDialogHelper y UpdateViewModel (el instalador vive en data/)
     ├── web/          WebLinks, WebToolbarHelper, WebActivity, MoodleWebViewActivity
-    │                 (cookies, entrada y limpieza del reproductor SCORM) y MoodleWebViewModel
+    │                 (cookies, entrada y limpieza del reproductor SCORM, WebSettings endurecidas),
+    │                 WebViewCookieSync y MoodleWebViewModel
     └── wiki/         WikiFragment (páginas), WikiPageFragment (contenido) y diálogos de alta y edición
 ```
 

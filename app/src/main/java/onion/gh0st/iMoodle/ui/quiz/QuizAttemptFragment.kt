@@ -1,10 +1,12 @@
 package onion.gh0st.iMoodle.ui.quiz
 
 import android.annotation.SuppressLint
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.OnBackPressedCallback
@@ -221,7 +223,13 @@ class QuizAttemptFragment : Fragment(R.layout.fragment_quiz_attempt) {
     private fun configureWebView(binding: FragmentQuizAttemptBinding) =
         binding.webviewQuizAttempt.apply {
             settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
+            settings.domStorageEnabled = false
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                settings.safeBrowsingEnabled = true
+            }
             settings.loadWithOverviewMode = true
             settings.useWideViewPort = true
             webViewClient = object : WebViewClient() {
@@ -326,12 +334,18 @@ class QuizAttemptFragment : Fragment(R.layout.fragment_quiz_attempt) {
     private fun renderPage(binding: FragmentQuizAttemptBinding, page: QuizAttemptPage) {
         viewLifecycleOwner.lifecycleScope.launch {
             val session = viewModel.webSession
-            val baseUrl = "https://${session?.moodleHost ?: Defaults.MOODLE_HOST}/"
+            val baseUrl = session?.moodleBase?.let { base ->
+                if (base.endsWith("/")) base else "$base/"
+            } ?: "https://${Defaults.MOODLE_HOST}/"
             WebViewCookieSync.sync(
                 cookieManager = CookieManager.getInstance(),
                 webView = binding.webviewQuizAttempt,
                 cookies = session?.cookies.orEmpty(),
                 fallbackUrl = baseUrl,
+            )
+            CookieManager.getInstance().setAcceptThirdPartyCookies(
+                binding.webviewQuizAttempt,
+                false,
             )
             binding.webviewQuizAttempt.loadDataWithBaseURL(
                 baseUrl,
@@ -352,7 +366,7 @@ class QuizAttemptFragment : Fragment(R.layout.fragment_quiz_attempt) {
     private fun buildHtml(page: QuizAttemptPage): String {
         val bootstrap = QuizHtmlStyles.bootstrapCss(requireContext())
         val questions = page.questions.joinToString(separator = "\n") { question ->
-            stripQuestionFlag(question.html)
+            QuizHtmlSanitizer.sanitizeQuestionHtml(stripQuestionFlag(question.html))
         }
         return """
             <!DOCTYPE html>

@@ -4,8 +4,8 @@ import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
 import okhttp3.Request
+import onion.gh0st.iMoodle.api.moodle.auth.MoodleSessionProvider
 import onion.gh0st.iMoodle.core.Defaults
 import onion.gh0st.iMoodle.core.FileNames
 import onion.gh0st.iMoodle.core.await
@@ -30,8 +30,9 @@ import javax.inject.Singleton
  *
  * ## Autenticación
  *
- * La URL de [CourseFile.fileUrl] ya lleva el `wstoken` de Moodle, así
- * que no hace falta pasar cookies ni cabeceras de sesión.
+ * La descarga se hace con el cliente de la sesión activa para enviar
+ * sus cookies. La URL de [CourseFile.fileUrl] ya no lleva el `wstoken`
+ * de Moodle.
  *
  * ## Nombres seguros
  *
@@ -40,12 +41,12 @@ import javax.inject.Singleton
  * sobrescribir una descarga anterior que todavía esté abierta en otra
  * app.
  *
- * @param httpClient Cliente HTTP compartido de la app.
+ * @param sessionProvider Proveedor de la sesión activa.
  * @param context Contexto de aplicación para acceder a la caché.
  */
 @Singleton
 class AndroidCourseFileCache @Inject constructor(
-    private val httpClient: OkHttpClient,
+    private val sessionProvider: MoodleSessionProvider,
     @param:ApplicationContext private val context: Context,
 ) : CourseFileCache {
 
@@ -65,6 +66,8 @@ class AndroidCourseFileCache @Inject constructor(
      *   está vacío o no se puede escribir el fichero.
      */
     override suspend fun download(file: CourseFile): File = withContext(Dispatchers.IO) {
+        val session = sessionProvider.currentSession()
+            ?: throw IOException("Sin sesión activa")
         val directory = File(context.cacheDir, DIRECTORY).apply { mkdirs() }
         pruneOldFiles(directory)
 
@@ -79,7 +82,7 @@ class AndroidCourseFileCache @Inject constructor(
                 .header("User-Agent", Defaults.USER_AGENT)
                 .build()
 
-            httpClient.newCall(request).await().use { response ->
+            session.client.newCall(request).await().use { response ->
                 if (!response.isSuccessful) {
                     throw IOException("HTTP ${response.code} al descargar el archivo")
                 }

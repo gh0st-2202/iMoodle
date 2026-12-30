@@ -23,6 +23,7 @@ import onion.gh0st.iMoodle.domain.model.pasen.PasenEvaluableNote
 import onion.gh0st.iMoodle.domain.model.pasen.PasenEvaluableScore
 import onion.gh0st.iMoodle.ui.common.applySystemBarsInsets
 import onion.gh0st.iMoodle.ui.common.resolveColorAttr
+import onion.gh0st.iMoodle.ui.common.setModuleIcon
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -334,6 +335,7 @@ class PasenEvaluableDetailFragment : Fragment(R.layout.fragment_pasen_evaluable_
         container.removeAllViews()
         val fileBinding = ItemFileBinding.inflate(layoutInflater, container, false)
         fileBinding.txtFileName.text = activity.attachedDescription.ifBlank { activity.url }
+        fileBinding.imgFileIcon.setModuleIcon(R.drawable.ic_file_open)
         fileBinding.txtFileSize.isVisible = false
         val url = activity.url
         fileBinding.root.isClickable = url.isNotBlank()

@@ -28,6 +28,7 @@ import onion.gh0st.iMoodle.api.pasen.network.PasenAuthSession
 import onion.gh0st.iMoodle.core.Logging
 import onion.gh0st.iMoodle.core.runCatchingCancellable
 import onion.gh0st.iMoodle.data.local.LocalDataCleaner
+import onion.gh0st.iMoodle.data.web.WebViewSessionCleaner
 import onion.gh0st.iMoodle.domain.model.session.ActiveSession
 import onion.gh0st.iMoodle.domain.model.session.Provincia
 import onion.gh0st.iMoodle.domain.model.session.SessionContext
@@ -62,6 +63,8 @@ import kotlin.coroutines.CoroutineContext
  *   HTTP, cookies) a partir de los datos puros.
  * - **`NotificationScheduler`**: cancela las alarmas al hacer logout.
  * - **`LocalDataCleaner`**: borra los datos locales al hacer logout.
+ * - **`WebViewSessionCleaner`**: borra cookies, almacenamiento y caché
+ *   del `WebView` al hacer logout.
  * - **`UserCache`**: mantiene el `User` actual en memoria.
  * - **`UserRepositoryFactory`**: crea el repositorio de usuario
  *   cuando hace falta.
@@ -125,6 +128,7 @@ class DefaultSessionRepository @Inject constructor(
     private val userCache: UserCache = UserCache(),
     private val localDataCleaner: LocalDataCleaner = LocalDataCleaner { },
     private val pasenAuthSession: PasenAuthSession = PasenAuthSession(),
+    private val webViewSessionCleaner: WebViewSessionCleaner = WebViewSessionCleaner { },
 ) : SessionRepository, SessionApiProvider, MoodleSessionProvider {
 
     /** Estado interno de la sesión "pura". */
@@ -431,7 +435,8 @@ class DefaultSessionRepository @Inject constructor(
      * 5. Borra las credenciales del `CredentialsStore`.
      * 6. Cancela todas las alarmas programadas.
      * 7. Borra todos los datos locales (Room).
-     * 8. Limpia la caché del usuario.
+     * 8. Limpia las cookies, el almacenamiento y la caché del `WebView`.
+     * 9. Limpia la caché del usuario.
      *
      * ## Robustez
      *
@@ -482,6 +487,7 @@ class DefaultSessionRepository @Inject constructor(
             runStep("cookieStore") { cookieStore.clearAll() }
             runStep("alarms") { notificationScheduler.cancelAll() }
             runStep("localData") { localDataCleaner.clear() }
+            runStep("webViewSession") { webViewSessionCleaner.clear() }
             runStep("pasenAuthSession") { pasenAuthSession.clear() }
             runStep("userCache") { userCache.clear() }
 

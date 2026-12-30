@@ -3,15 +3,19 @@ package onion.gh0st.iMoodle.data.pasen
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.test.runTest
+import onion.gh0st.iMoodle.data.auth.KeystoreCipher
 import onion.gh0st.iMoodle.domain.model.pasen.PasenConvocatoria
 import onion.gh0st.iMoodle.domain.model.pasen.PasenObservation
 import onion.gh0st.iMoodle.domain.model.pasen.PasenSubjectGrade
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.security.MessageDigest
+import javax.crypto.KeyGenerator
 
 /**
  * Tests de [PasenGradeCache].
@@ -23,7 +27,10 @@ import org.robolectric.RobolectricTestRunner
 class PasenGradeCacheTest {
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val cache = PasenGradeCache(context)
+    private val cipher = KeystoreCipher(
+        KeyGenerator.getInstance("AES").apply { init(256) }.generateKey(),
+    )
+    private val cache = PasenGradeCache(context, cipher)
 
     @Before
     fun setUp() = runTest {
@@ -46,7 +53,7 @@ class PasenGradeCacheTest {
     fun `a new instance reads the grades from disk`() = runTest {
         cache.put("12345678Z", listOf(CONVOCATORIA))
 
-        val freshCache = PasenGradeCache(context)
+        val freshCache = PasenGradeCache(context, cipher)
 
         assertEquals(listOf(CONVOCATORIA), freshCache.get("12345678Z"))
     }
@@ -82,16 +89,41 @@ class PasenGradeCacheTest {
 
     @Test
     fun `a corrupt cache is treated as missing`() = runTest {
-        context.getSharedPreferences("imoodle_pasen_grades_cache", Context.MODE_PRIVATE)
+        context.getSharedPreferences("imoodle_pasen_grades_cache_v2", Context.MODE_PRIVATE)
             .edit()
-            .putString("grades_ana", "<html>")
+            .putString("grades_${sha256Hex("ana")}", "<html>")
             .commit()
-        val freshCache = PasenGradeCache(context)
+        val freshCache = PasenGradeCache(context, cipher)
 
         assertNull(freshCache.get("ana"))
     }
 
+    @Test
+    fun `grades are encrypted and the username is not stored in clear`() = runTest {
+        cache.put("12345678Z", listOf(CONVOCATORIA))
+
+        val prefs = context.getSharedPreferences(
+            "imoodle_pasen_grades_cache_v2",
+            Context.MODE_PRIVATE,
+        )
+        val entry = checkNotNull(prefs.all.entries.singleOrNull())
+        val stored = entry.value as String
+
+        assertFalse(entry.key.contains("12345678Z"))
+        assertFalse(stored.contains("12345678Z"))
+        assertFalse(stored.contains("Acceso a datos"))
+        assertFalse(stored.contains("Buen trimestre"))
+        assertFalse(stored.contains("Ana López"))
+        assertFalse(stored.contains("8,5"))
+        assertFalse(stored.contains("subjects"))
+    }
+
     private companion object {
+        fun sha256Hex(value: String): String =
+            MessageDigest.getInstance("SHA-256")
+                .digest(value.toByteArray(Charsets.UTF_8))
+                .joinToString(separator = "") { byte -> "%02x".format(byte) }
+
         val CONVOCATORIA = PasenConvocatoria(
             course = "1ª Evaluación",
             isFinished = false,

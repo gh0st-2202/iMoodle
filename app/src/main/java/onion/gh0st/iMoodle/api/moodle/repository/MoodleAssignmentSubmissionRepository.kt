@@ -150,7 +150,8 @@ class MoodleAssignmentSubmissionRepository @Inject constructor(
      * @param moodleSession Sesión activa.
      * @param uploadClient Cliente de subida.
      * @param draftItemId Área de borrador actual (0 si aún no existe).
-     * @param fileUrl URL (con token) del archivo existente.
+     * @param fileUrl URL sin token del archivo existente (la sesión
+     *   aporta las cookies).
      * @return El `itemid` del área de borrador tras la subida.
      */
     private suspend fun reuploadExistingFile(
@@ -230,7 +231,7 @@ class MoodleAssignmentSubmissionRepository @Inject constructor(
 
     /**
      * Deduce el nombre de un archivo a partir de su URL, ignorando la
-     * *query string* (donde va el token).
+     * *query string* (parámetros como `forcedownload` o `rev`).
      *
      * @param url URL del archivo.
      * @return El último tramo de la ruta, o el nombre por defecto si queda vacío.

@@ -4,6 +4,7 @@ import onion.gh0st.iMoodle.domain.model.auth.AuthException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import onion.gh0st.iMoodle.core.Defaults
@@ -21,7 +22,6 @@ import onion.gh0st.iMoodle.domain.repository.session.TokenStore
 import java.io.IOException
 import java.net.CookieManager
 import java.net.CookiePolicy
-import java.net.URLEncoder
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -476,12 +476,7 @@ class MoodleAuthRepository @Inject constructor(
      * @throws AuthException.Network si responde otro código no exitoso.
      */
     private suspend fun fetchSiteInfo(storedSession: StoredSession): String =
-        httpClient.newCall(
-            Request.Builder()
-                .url(buildSiteInfoUrl(storedSession))
-                .header("User-Agent", Defaults.USER_AGENT)
-                .build(),
-        ).await().use { response ->
+        httpClient.newCall(buildSiteInfoRequest(storedSession)).await().use { response ->
             when {
                 response.code in 500..599 -> throw AuthException.ServerError(response.code)
                 response.code == 401 || response.code == 403 -> throw AuthException.InvalidToken()
@@ -493,27 +488,35 @@ class MoodleAuthRepository @Inject constructor(
         }
 
     /**
-     * Construye la URL de la petición `core_webservice_get_site_info`
-     * para una sesión guardada.
+     * Construye la petición `core_webservice_get_site_info` para una
+     * sesión guardada.
      *
      * ## Cómo se construye
      *
-     * La URL es la del endpoint REST de Moodle con tres parámetros:
+     * La petición es un `POST` al endpoint REST de Moodle con tres
+     * parámetros en el cuerpo (`application/x-www-form-urlencoded`):
      *
-     * 1. `wstoken`: el token que hay que probar. Va codificado para
-     *    que caracteres especiales (espacios, `+`, etc.) no rompan la
-     *    URL.
-     * 2. `wsfunction`: el nombre de la función de Moodle a llamar.
-     * 3. `moodlewsrestformat`: el formato de la respuesta. `json` es
-     *    el más habitual y el que sabe leer el llamador.
+     * 1. `wstoken`: el token que hay que probar.
+     * 2. `wsfunction`: `core_webservice_get_site_info`.
+     * 3. `moodlewsrestformat`: `json`, que es el formato que sabe leer
+     *    el llamador.
+     *
+     * El token y los parámetros nunca se añaden a la URL.
      *
      * @param storedSession Sesión guardada con la provincia y el token.
-     * @return La URL completa, lista para usar en una petición HTTP.
+     * @return La petición completa, lista para enviar.
      */
-    private fun buildSiteInfoUrl(storedSession: StoredSession): String {
+    private fun buildSiteInfoRequest(storedSession: StoredSession): Request {
         val moodleBase = MoodleConfig(provinciaSlug = storedSession.provinciaSlug).moodleBase
-        return "$moodleBase/webservice/rest/server.php" +
-                "?wstoken=${URLEncoder.encode(storedSession.wstoken, "UTF-8")}" +
-                "&wsfunction=core_webservice_get_site_info&moodlewsrestformat=json"
+        val body = FormBody.Builder()
+            .add("wstoken", storedSession.wstoken)
+            .add("wsfunction", "core_webservice_get_site_info")
+            .add("moodlewsrestformat", "json")
+            .build()
+        return Request.Builder()
+            .url("$moodleBase/webservice/rest/server.php")
+            .header("User-Agent", Defaults.USER_AGENT)
+            .post(body)
+            .build()
     }
 }

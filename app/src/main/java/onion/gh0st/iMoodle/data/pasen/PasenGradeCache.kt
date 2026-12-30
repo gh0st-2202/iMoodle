@@ -1,16 +1,17 @@
 package onion.gh0st.iMoodle.data.pasen
 
 import android.content.Context
-import android.content.SharedPreferences
-import androidx.core.content.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import onion.gh0st.iMoodle.data.auth.KeystoreCipher
+import onion.gh0st.iMoodle.data.auth.SecureValueStore
 import onion.gh0st.iMoodle.domain.model.pasen.PasenConvocatoria
 import onion.gh0st.iMoodle.domain.model.pasen.PasenObservation
 import onion.gh0st.iMoodle.domain.model.pasen.PasenSubjectGrade
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -29,20 +30,34 @@ import javax.inject.Singleton
  * ## Estrategia
  *
  * Igual que [onion.gh0st.iMoodle.data.schedule.ScheduleCache]: memoria
- * (instantánea) + disco (`SharedPreferences`, sobrevive a reinicios),
- * indexada por `username` de la Junta. No se guardan credenciales ni
- * tokens.
+ * (instantánea) + disco ([SecureValueStore], sobrevive a reinicios). Los
+ * valores se cifran con AES-256-GCM y una clave del Android Keystore.
+ * Las claves usan un hash SHA-256 del `username` de la Junta para no
+ * filtrar el NIF/NIE/IdEA en claro. El fichero antiguo en claro se borra
+ * al crear la caché; al ser una caché, se regenera desde iPasen.
  *
- * @param context Contexto para acceder a `SharedPreferences`.
+ * No se guardan credenciales ni tokens.
+ *
+ * @param context Contexto para acceder al almacén cifrado.
+ * @param cipher Cifrador respaldado por el Keystore.
  */
 @Singleton
 class PasenGradeCache @Inject constructor(
     @ApplicationContext context: Context,
+    cipher: KeystoreCipher,
 ) {
 
     /** Disco: sobrevive al reinicio y se consulta en segundo plano. */
-    private val sharedPreferences: SharedPreferences =
-        context.getSharedPreferences(PREFERENCES_FILE_NAME, Context.MODE_PRIVATE)
+    private val store = SecureValueStore(context, PREFERENCES_FILE_NAME, cipher)
+
+    init {
+        /*
+         * El fichero anterior guardaba las notas en claro. Ya no se usa:
+         * la caché se regenera desde iPasen, así que se borra para no
+         * dejar datos académicos sin cifrar en el dispositivo.
+         */
+        context.deleteSharedPreferences(LEGACY_PREFERENCES_FILE_NAME)
+    }
 
     /** Memoria: respuesta inmediata mientras la app sigue abierta. */
     private val memoryCache = ConcurrentHashMap<String, List<PasenConvocatoria>>()
@@ -74,10 +89,7 @@ class PasenGradeCache @Inject constructor(
     suspend fun put(username: String, grades: List<PasenConvocatoria>) {
         memoryCache[username] = grades
         withContext(Dispatchers.IO) {
-            sharedPreferences.edit {
-                putString(gradesPreferenceKey(username), serializeGrades(grades))
-                putLong(updatedAtPreferenceKey(username), System.currentTimeMillis())
-            }
+            store.putAll(mapOf(gradesPreferenceKey(username) to serializeGrades(grades)))
         }
     }
 
@@ -89,10 +101,7 @@ class PasenGradeCache @Inject constructor(
     suspend fun clear(username: String) {
         memoryCache.remove(username)
         withContext(Dispatchers.IO) {
-            sharedPreferences.edit {
-                remove(gradesPreferenceKey(username))
-                remove(updatedAtPreferenceKey(username))
-            }
+            store.remove(listOf(gradesPreferenceKey(username)))
         }
     }
 
@@ -105,7 +114,7 @@ class PasenGradeCache @Inject constructor(
     suspend fun clearAll() {
         memoryCache.clear()
         withContext(Dispatchers.IO) {
-            sharedPreferences.edit(commit = true) { clear() }
+            store.clear()
         }
     }
 
@@ -119,7 +128,7 @@ class PasenGradeCache @Inject constructor(
      * @return Convocatorias leídas, o `null` si no hay datos válidos.
      */
     private fun readFromPreferences(username: String): List<PasenConvocatoria>? {
-        val rawJson = sharedPreferences.getString(gradesPreferenceKey(username), null)
+        val rawJson = store.getString(gradesPreferenceKey(username))
             ?: return null
         return runCatching {
             val array = JSONArray(rawJson)
@@ -254,20 +263,29 @@ class PasenGradeCache @Inject constructor(
      * Clave de las convocatorias de un usuario.
      *
      * @param username Usuario de la Junta.
-     * @return Clave dentro del fichero de preferencias.
+     * @return Clave dentro del almacén cifrado.
      */
-    private fun gradesPreferenceKey(username: String) = "grades_$username"
+    private fun gradesPreferenceKey(username: String) = "grades_${userKey(username)}"
 
     /**
-     * Clave de la fecha de actualización de un usuario.
+     * Calcula un hash SHA-256 del usuario de la Junta.
+     *
+     * Así el NIF/NIE/IdEA no aparece en claro en el nombre de la
+     * clave del almacén cifrado.
      *
      * @param username Usuario de la Junta.
-     * @return Clave dentro del fichero de preferencias.
+     * @return Hash SHA-256 en hexadecimal.
      */
-    private fun updatedAtPreferenceKey(username: String) = "updatedAt_$username"
+    private fun userKey(username: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(username.toByteArray(Charsets.UTF_8))
+            .joinToString(separator = "") { byte -> "%02x".format(byte) }
 
     private companion object {
-        /** Fichero privado donde se guardan las convocatorias por usuario. */
-        const val PREFERENCES_FILE_NAME = "imoodle_pasen_grades_cache"
+        /** Fichero cifrado donde se guardan las convocatorias por usuario. */
+        const val PREFERENCES_FILE_NAME = "imoodle_pasen_grades_cache_v2"
+
+        /** Fichero antiguo en claro que se borra al crear la caché. */
+        const val LEGACY_PREFERENCES_FILE_NAME = "imoodle_pasen_grades_cache"
     }
 }

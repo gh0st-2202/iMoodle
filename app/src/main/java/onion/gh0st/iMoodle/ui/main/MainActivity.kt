@@ -598,6 +598,9 @@ class MainActivity : ThemedActivity() {
             UpdateEvent.InstallFailed ->
                 showCustomToast(getString(R.string.update_install_failed), longDuration = true)
 
+            is UpdateEvent.InstallRejected ->
+                showCustomToast(event.message, longDuration = true)
+
             UpdateEvent.DownloadFailed ->
                 showCustomToast(getString(R.string.update_download_failed), longDuration = true)
         }

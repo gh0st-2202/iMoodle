@@ -34,6 +34,7 @@ import onion.gh0st.iMoodle.fakes.FakeLocalDataCleaner
 import onion.gh0st.iMoodle.fakes.FakeNotificationScheduler
 import onion.gh0st.iMoodle.fakes.FakeTokenStore
 import onion.gh0st.iMoodle.fakes.FakeUserRepositoryFactory
+import onion.gh0st.iMoodle.fakes.FakeWebViewSessionCleaner
 import onion.gh0st.iMoodle.fakes.TestSessions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -67,6 +68,7 @@ class DefaultSessionRepositoryTest {
     private val cookieStore = FakeCasCookieStore()
     private val notificationScheduler = FakeNotificationScheduler()
     private val localData = FakeLocalDataCleaner()
+    private val webViewSessionCleaner = FakeWebViewSessionCleaner()
     private val userRepoFactory = FakeUserRepositoryFactory(Result.success(testUser))
     private val sessionFactory = MoodleSessionFactory(
         httpClient = OkHttpClient(),
@@ -84,6 +86,7 @@ class DefaultSessionRepositoryTest {
         cookieStore = cookieStore,
         userRepositoryFactory = userRepoFactory,
         localDataCleaner = localData,
+        webViewSessionCleaner = webViewSessionCleaner,
     )
 
     // --- Login ---
@@ -152,6 +155,7 @@ class DefaultSessionRepositoryTest {
         assertNull(repo.session.value)
         coVerify(exactly = 1) { authRepo.logout(Provincia.CORDOBA) }
         assertEquals(1, notificationScheduler.cancelAllCalls)
+        assertEquals(1, webViewSessionCleaner.clearCalls)
     }
 
     @Test
@@ -177,6 +181,7 @@ class DefaultSessionRepositoryTest {
         coVerify(exactly = 0) { authRepo.logout(any()) }
         assertEquals(1, notificationScheduler.cancelAllCalls)
         assertEquals(1, localData.clearCalls)
+        assertEquals(1, webViewSessionCleaner.clearCalls)
     }
 
     @Test
@@ -208,6 +213,7 @@ class DefaultSessionRepositoryTest {
         assertNull(repo.session.value)
         coVerify(exactly = 1) { authRepo.logout(Provincia.CORDOBA) }
         assertEquals(1, notificationScheduler.cancelAllCalls)
+        assertEquals(1, webViewSessionCleaner.clearCalls)
     }
 
     // --- updateUser ---

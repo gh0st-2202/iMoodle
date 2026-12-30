@@ -3,9 +3,11 @@ package onion.gh0st.iMoodle.api.moodle.repository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import onion.gh0st.iMoodle.api.moodle.config.MoodleConfig
 import onion.gh0st.iMoodle.api.moodle.network.MoodleApiClient
 import onion.gh0st.iMoodle.api.moodle.network.MoodleApiException
@@ -75,10 +77,16 @@ class MoodleCourseRepositoryTest {
         enqueueRefreshResponses()
         repo.refreshCourses(userId = 42)
         val first = server.takeRequest()
-        assertTrue(first.path!!.contains("wsfunction=core_enrol_get_users_courses"))
-        assertTrue(first.path!!.contains("userid=42"))
+        assertFormRequest(
+            request = first,
+            expectedFunction = "core_enrol_get_users_courses",
+            expectedParam = "userid" to "42",
+        )
         val second = server.takeRequest()
-        assertTrue(second.path!!.contains("wsfunction=mod_assign_get_assignments"))
+        assertFormRequest(
+            request = second,
+            expectedFunction = "mod_assign_get_assignments",
+        )
     }
 
     @Test
@@ -113,7 +121,10 @@ class MoodleCourseRepositoryTest {
         assertEquals(1, module.files.size)
         val file = module.files.single()
         assertEquals("apuntes.pdf", file.fileName)
-        assertEquals("$fileUrl?token=test_token", file.fileUrl)
+        assertEquals(
+            "http://${server.hostName}:${server.port}/pluginfile.php/1/apuntes.pdf",
+            file.fileUrl,
+        )
         assertEquals(1024L, file.fileSize)
         assertEquals("application/pdf", file.mimeType)
         assertEquals("/tema 1/", file.filePath)
@@ -170,14 +181,14 @@ class MoodleCourseRepositoryTest {
     // --- Seguridad del token ---
 
     @Test
-    fun `getCourseContents never sends the token to foreign hosts`() = runTest {
+    fun `getCourseContents leaves foreign host urls untouched`() = runTest {
         server.enqueue(jsonResponse(COURSE_CONTENTS_JSON))
         val file = repo.getCourseContents(courseId = 1).single().modules.single().files.single()
         assertEquals("http://example.com/apuntes.pdf", file.fileUrl)
     }
 
     @Test
-    fun `course image is persisted without token and token is added when reading`() = runTest {
+    fun `course image is persisted raw and canonicalized without token when reading`() = runTest {
         val image = "http://${server.hostName}:${server.port}/webservice/pluginfile.php/5/img.jpg"
         server.enqueue(
             jsonResponse(
@@ -189,7 +200,7 @@ class MoodleCourseRepositoryTest {
         repo.refreshCourses(userId = 1)
         assertEquals("Room no debe guardar el token", image, courseDao.courses.single().imageUrl)
         assertEquals(
-            "$image?token=test_token",
+            "http://${server.hostName}:${server.port}/pluginfile.php/5/img.jpg",
             repo.getCoursesFlow(userId = 1).first().single().imageUrl,
         )
     }
@@ -219,6 +230,45 @@ class MoodleCourseRepositoryTest {
     private fun enqueueRefreshResponses() {
         server.enqueue(jsonResponse(ENROLLED_COURSES_JSON))
         server.enqueue(jsonResponse(ASSIGNMENTS_JSON))
+    }
+
+    /**
+     * Comprueba que una petición REST se envía por `POST`, sin query en la
+     * URL y con token, función, formato y parámetro opcional en el cuerpo.
+     *
+     * @param request Petición registrada por el servidor falso.
+     * @param expectedFunction Función de Moodle esperada.
+     * @param expectedParam Par `(nombre, valor)` opcional a verificar.
+     */
+    private fun assertFormRequest(
+        request: RecordedRequest,
+        expectedFunction: String,
+        expectedParam: Pair<String, String>? = null,
+    ) {
+        assertEquals("POST", request.method)
+        val expectedPath = MoodleConfig(provinciaSlug = "cordoba").moodleBase
+            .toHttpUrl()
+            .newBuilder()
+            .addPathSegments("webservice/rest/server.php")
+            .build()
+            .encodedPath
+        assertEquals(expectedPath, request.path)
+        val body = request.body.readUtf8()
+        assertTrue("Falta wstoken en el cuerpo: $body", body.contains("wstoken=test_token"))
+        assertTrue(
+            "Falta wsfunction en el cuerpo: $body",
+            body.contains("wsfunction=$expectedFunction"),
+        )
+        assertTrue(
+            "Falta moodlewsrestformat en el cuerpo: $body",
+            body.contains("moodlewsrestformat=json"),
+        )
+        if (expectedParam != null) {
+            assertTrue(
+                "Falta ${expectedParam.first} en el cuerpo: $body",
+                body.contains("${expectedParam.first}=${expectedParam.second}"),
+            )
+        }
     }
 
     private fun realApi(server: MockWebServer): MoodleApiClient = MoodleApiClient(

@@ -47,9 +47,9 @@ class WebUrlsTest {
             WebUrls.toInlineDisplayUrl("https://moodle/pluginfile.php/1/a.html?forcedownload=1"),
         )
         assertEquals(
-            "https://moodle/pluginfile.php/1/a.html?token=x&forcedownload=0&otro=2",
+            "https://moodle/pluginfile.php/1/a.html?otro=1&forcedownload=0&otro=2",
             WebUrls.toInlineDisplayUrl(
-                "https://moodle/pluginfile.php/1/a.html?token=x&forcedownload=1&otro=2",
+                "https://moodle/pluginfile.php/1/a.html?otro=1&forcedownload=1&otro=2",
             ),
         )
     }
@@ -80,7 +80,7 @@ class WebUrlsTest {
 
     @Test
     fun `urls without forcedownload are left untouched`() {
-        val withoutParameter = "https://moodle/pluginfile.php/1/a.html?token=x"
+        val withoutParameter = "https://moodle/pluginfile.php/1/a.html?otro=1"
         assertEquals(withoutParameter, WebUrls.toInlineDisplayUrl(withoutParameter))
         val alreadyInline = "https://moodle/pluginfile.php/1/a.html?forcedownload=0"
         assertEquals(alreadyInline, WebUrls.toInlineDisplayUrl(alreadyInline))

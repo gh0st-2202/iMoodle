@@ -10,7 +10,8 @@ import onion.gh0st.iMoodle.BuildConfig
  *
  * - La función invocada (`mod_wiki_get_page_for_editing`, …).
  * - Los parámetros enviados, con los valores sensibles redactados.
- * - El cuerpo JSON de la respuesta, recortado si es muy largo.
+ * - El cuerpo JSON de la respuesta, recortado a 500 caracteres si es
+ *   más largo (puede contener PII).
  * - El tiempo que tardó y, si falla, el tipo y el mensaje del error.
  *
  * ## Qué NO registra nunca
@@ -19,7 +20,7 @@ import onion.gh0st.iMoodle.BuildConfig
  *   [MoodleApiClient] al firmar la petición, así que no pasa por aquí.
  * - **Credenciales**: el login (CAS y `login/token.php`) no usa este
  *   cliente. Además, cualquier parámetro cuyo nombre contenga `token`,
- *   `password`, `passwd` o `secret` se sustituye por `***`.
+ *   `wstoken`, `password`, `passwd` o `secret` se sustituye por `***`.
  * - **HTML de otras pantallas**: esto solo se llama desde
  *   [MoodleApiClient], que únicamente habla con
  *   `webservice/rest/server.php` y recibe JSON.
@@ -41,14 +42,17 @@ internal object NetworkLogger {
     /** Etiqueta de Logcat que identifica las llamadas a Moodle. */
     const val TAG = "iMoodleNet"
 
-    /** Longitud máxima del cuerpo que se vuelca (Logcat corta sobre 4 000). */
-    private const val MAX_BODY_LENGTH = 3_000
+    /**
+     * Longitud máxima del cuerpo que se vuelca. Mantiene el log corto
+     * y limita la exposición de datos personales (PII).
+     */
+    private const val MAX_BODY_LENGTH = 500
 
     /** Texto que sustituye a un valor sensible. */
     private const val REDACTED = "***"
 
     /** Nombres de parámetro que nunca deben aparecer en claro. */
-    private val SENSITIVE_KEY = Regex("(?i)(token|password|passwd|secret)")
+    private val SENSITIVE_KEY = Regex("(?i)(wstoken|token|password|passwd|secret)")
 
     /**
      * Registra el inicio de una petición.

@@ -5,8 +5,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
 import okhttp3.Request
+import onion.gh0st.iMoodle.api.moodle.auth.MoodleSessionProvider
 import onion.gh0st.iMoodle.core.Defaults
 import onion.gh0st.iMoodle.core.FileNames
 import onion.gh0st.iMoodle.core.Logging
@@ -21,6 +21,7 @@ import onion.gh0st.iMoodle.domain.repository.file.CourseArchiveWriter
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import javax.inject.Inject
@@ -52,16 +53,15 @@ import javax.inject.Singleton
  *
  * ## Sobre las URLs
  *
- * Las URLs llegan con el `wstoken` de Moodle ya incorporado
- * (`CourseFile.fileUrl`), así que no hace falta añadir autenticación
- * aquí.
+ * Las URLs llegan sin `wstoken` (`CourseFile.fileUrl`) y las descargas
+ * se hacen con el cliente de la sesión activa para enviar sus cookies.
  *
- * @param httpClient Cliente HTTP compartido de la app.
+ * @param sessionProvider Proveedor de la sesión activa.
  * @param context Contexto de aplicación para acceder a la caché.
  */
 @Singleton
 class AndroidCourseArchiveWriter @Inject constructor(
-    private val httpClient: OkHttpClient,
+    private val sessionProvider: MoodleSessionProvider,
     @param:ApplicationContext private val context: Context,
 ) : CourseArchiveWriter {
 
@@ -219,25 +219,29 @@ class AndroidCourseArchiveWriter @Inject constructor(
     private suspend fun downloadToFile(
         downloadUrl: String,
         destination: File,
-    ): Boolean = try {
-        val request = Request.Builder()
-            .url(downloadUrl)
-            .header("User-Agent", Defaults.USER_AGENT)
-            .build()
+    ): Boolean {
+        val session = sessionProvider.currentSession()
+            ?: throw IOException("Sin sesión activa")
+        return try {
+            val request = Request.Builder()
+                .url(downloadUrl)
+                .header("User-Agent", Defaults.USER_AGENT)
+                .build()
 
-        httpClient.newCall(request).await().use { response ->
-            if (!response.isSuccessful) return false
-            val body = response.body ?: return false
-            body.byteStream().use { input ->
-                destination.outputStream().use { output -> input.copyTo(output) }
+            session.client.newCall(request).await().use { response ->
+                if (!response.isSuccessful) return false
+                val body = response.body ?: return false
+                body.byteStream().use { input ->
+                    destination.outputStream().use { output -> input.copyTo(output) }
+                }
             }
+            destination.length() > 0L
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (throwable: Throwable) {
+            Logging.logError(TAG, "downloadToFile", throwable)
+            false
         }
-        destination.length() > 0L
-    } catch (cancellation: CancellationException) {
-        throw cancellation
-    } catch (throwable: Throwable) {
-        Logging.logError(TAG, "downloadToFile", throwable)
-        false
     }
 
     /**

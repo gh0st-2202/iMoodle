@@ -2,9 +2,11 @@ package onion.gh0st.iMoodle.ui.web
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
+import android.os.Build
 import android.os.Bundle
 import android.view.ViewGroup
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.OnBackPressedCallback
@@ -35,6 +37,13 @@ import dagger.hilt.android.AndroidEntryPoint
  * cualquier otro esquema (`file://`, `javascript:`…) se cierra sin
  * cargar nada. La navegación dentro del WebView se limita también a
  * enlaces web seguros; los demás se bloquean.
+ *
+ * ## Por qué no se restringe a solo `https://`
+ *
+ * Los enlaces externos de Moodle pueden apuntar legítimamente a
+ * recursos `http://` (webs de profesores, Moodle de pruebas, etc.).
+ * Restringir el esquema en esta Activity rompería esos enlaces; la
+ * validación se mantiene en esquemas web (`http` y `https`).
  */
 
 @AndroidEntryPoint
@@ -114,6 +123,12 @@ class WebActivity : ThemedActivity() {
     private fun setupWebView(url: String) = binding.webview.apply {
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
+        settings.allowFileAccess = false
+        settings.allowContentAccess = false
+        settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            settings.safeBrowsingEnabled = true
+        }
         settings.loadWithOverviewMode = true
         settings.useWideViewPort = true
         webViewClient = object : WebViewClient() {

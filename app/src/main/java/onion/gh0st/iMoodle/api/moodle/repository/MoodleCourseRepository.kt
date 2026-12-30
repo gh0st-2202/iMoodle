@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import onion.gh0st.iMoodle.api.moodle.auth.SessionApiProvider
 import onion.gh0st.iMoodle.api.moodle.network.MoodleParams
-import onion.gh0st.iMoodle.api.moodle.network.appendMoodleToken
+import onion.gh0st.iMoodle.api.moodle.network.canonicalMoodleFileUrl
 import onion.gh0st.iMoodle.core.runCatchingCancellable
 import onion.gh0st.iMoodle.data.local.InlineTransactionRunner
 import onion.gh0st.iMoodle.data.local.TransactionRunner
@@ -66,16 +66,17 @@ import javax.inject.Singleton
  *   arranques de la app.
  *
  * El `payload` guardado es el JSON original de Moodle, **sin token**.
- * Al leerlo se vuelve a interpretar y se añade el token vigente a las
- * URLs de los archivos. Así la base de datos no contiene credenciales
- * y las URLs siguen funcionando tras un refresco de token.
+ * Al leerlo se vuelve a interpretar y se normalizan las URLs de los
+ * archivos a `pluginfile.php` sin token. Así la base de datos no
+ * contiene credenciales y las descargas se autentican con las cookies
+ * de la sesión activa.
  *
  * ## Sobre las URLs de las imágenes
  *
  * Moodle devuelve las URLs de las portadas de los cursos sin token.
- * Si se guardaran en Room con el token, el token quedaría en claro en
- * la base de datos local. Para evitarlo, se guardan sin token y se
- * añade al vuelo cuando se leen, en el `map` de [getCoursesFlow].
+ * Se guardan tal cual en Room y se normalizan al vuelo cuando se leen,
+ * en el `map` de [getCoursesFlow], para que apunten a `pluginfile.php`
+ * sin token al cargarse con la sesión activa.
  *
  * ## Sobre las tareas
  *
@@ -116,30 +117,11 @@ class MoodleCourseRepository @Inject constructor(
      *
      * El `courseId` de Moodle.
      *
-     * ## Por qué cada entrada recuerda su token
-     *
-     * Los archivos de un curso se devuelven con el `wstoken` ya
-     * incrustado en la URL (`...?token=abc`). Si el token se refresca
-     * (caduca a los ~30 minutos) o entra otro usuario, las URLs
-     * cacheadas dejarían de funcionar aunque la entrada siga "fresca".
-     * Por eso cada entrada guarda el token con el que se construyó
-     * ([CachedContents]) y solo se reutiliza si sigue siendo el token
-     * vigente; si no, se vuelve a pedir a Moodle.
+     * Las URLs de los archivos se guardan canónicas, sin token, y se
+     * autentican con las cookies de la sesión activa. Por eso la caché
+     * ya no depende de la vigencia del token.
      */
-    private val courseContentsCache = LruCache<Int, CachedContents>(MAX_CACHED_COURSES)
-
-    /**
-     * Contenidos de un curso junto con el token con el que se
-     * construyeron sus URLs.
-     *
-     * @property token Token vigente al construir las URLs (`null` si no
-     *   había sesión).
-     * @property contents Secciones del curso ya interpretadas.
-     */
-    private class CachedContents(
-        val token: String?,
-        val contents: List<CourseContent>,
-    )
+    private val courseContentsCache = LruCache<Int, List<CourseContent>>(MAX_CACHED_COURSES)
 
     // --- Observación de datos (lectura de Room) ---
 
@@ -150,16 +132,16 @@ class MoodleCourseRepository @Inject constructor(
      * ## Qué hace
      *
      * Devuelve un `Flow` que emite la lista de cursos cada vez que
-     * cambia algo en Room. Aprovecha para añadir el token a las URLs
-     * de las imágenes (que se guardan sin token).
+     * cambia algo en Room. Aprovecha para normalizar las URLs de las
+     * imágenes a `pluginfile.php` sin token.
      *
      * @param userId ID del usuario logueado.
      * @return `Flow` que emite la lista de cursos.
      */
     override fun getCoursesFlow(userId: Int): Flow<List<Course>> =
         courseDao.getCoursesWithAssignments(userId).map { courseRelations ->
-            val sessionAuth = currentAuth()
-            courseRelations.map { courseRelation -> courseRelation.toDomainModel(sessionAuth) }
+            val host = currentHost()
+            courseRelations.map { courseRelation -> courseRelation.toDomainModel(host) }
         }
 
     // --- Sincronización con la red ---
@@ -246,13 +228,10 @@ class MoodleCourseRepository @Inject constructor(
         courseId: Int,
         forceRefresh: Boolean,
     ): List<CourseContent> {
-        val currentToken = currentAuth()?.first
         if (!forceRefresh) {
-            courseContentsCache.get(courseId)
-                ?.takeIf { cachedEntry -> cachedEntry.token == currentToken }
-                ?.let { cachedEntry -> return cachedEntry.contents }
+            courseContentsCache.get(courseId)?.let { cachedContents -> return cachedContents }
             readCachedContents(courseId)?.let { cachedContents ->
-                courseContentsCache.put(courseId, CachedContents(currentToken, cachedContents))
+                courseContentsCache.put(courseId, cachedContents)
                 return cachedContents
             }
         }
@@ -262,7 +241,7 @@ class MoodleCourseRepository @Inject constructor(
                 // Sin red: si hay una copia persistida, se usa en lugar
                 // de dejar la pantalla vacía.
                 readCachedContents(courseId)?.let { cachedContents ->
-                    courseContentsCache.put(courseId, CachedContents(currentToken, cachedContents))
+                    courseContentsCache.put(courseId, cachedContents)
                     return cachedContents
                 }
                 throw failure
@@ -275,7 +254,7 @@ class MoodleCourseRepository @Inject constructor(
             ),
         )
         val fetchedContents = parseContents(fetchedRawJson)
-        courseContentsCache.put(courseId, CachedContents(currentToken, fetchedContents))
+        courseContentsCache.put(courseId, fetchedContents)
         return fetchedContents
     }
 
@@ -596,34 +575,32 @@ class MoodleCourseRepository @Inject constructor(
     // --- Mapeos entidad → dominio ---
 
     /**
-     * Devuelve el token y el host de la sesión activa.
+     * Devuelve el host de Moodle de la sesión activa.
      *
-     * @return Par `(token, host)`, o `null` si no hay sesión.
+     * @return Host de Moodle, o `null` si no hay sesión.
      */
-    private fun currentAuth(): Pair<String, String>? {
-        val moodleApiClient = try {
-            sessionApi.requireApi()
+    private fun currentHost(): String? =
+        try {
+            sessionApi.requireApi().config.moodleHost
         } catch (exception: IllegalStateException) {
-            return null
+            null
         }
-        return moodleApiClient.token.value to moodleApiClient.config.moodleHost
-    }
 
     /**
      * Mapea una relación de Room al modelo de dominio `Course`.
      *
      * ## Qué hace con la URL de la imagen
      *
-     * En Room, la URL está guardada **sin token**. Aquí se le añade
-     * con `appendMoodleToken`, limitado al host de Moodle. Si no hay
-     * sesión activa, se deja la URL sin token (la imagen no se podrá
-     * cargar, pero el resto del curso sí).
+     * En Room, la URL está guardada sin token. Aquí se normaliza con
+     * [canonicalMoodleFileUrl], limitado al host de Moodle, para que
+     * apunte a `pluginfile.php` sin token. Si no hay sesión activa, se
+     * deja la URL tal cual (la imagen no se podrá cargar, pero el resto
+     * del curso sí).
      *
-     * @param sessionAuth Par `(token, host)` de la sesión activa, o
-     *   `null`.
+     * @param moodleHost Host de la sesión activa, o `null`.
      * @return Curso de dominio.
      */
-    private fun CourseWithAssignments.toDomainModel(sessionAuth: Pair<String, String>?): Course {
+    private fun CourseWithAssignments.toDomainModel(moodleHost: String?): Course {
         val courseEntity = this.course
         return Course(
             id = courseEntity.id,
@@ -634,8 +611,8 @@ class MoodleCourseRepository @Inject constructor(
             startDate = courseEntity.startDate,
             endDate = courseEntity.endDate,
             imageUrl = courseEntity.imageUrl?.let { imageUrl ->
-                if (sessionAuth == null) imageUrl
-                else imageUrl.appendMoodleToken(sessionAuth.first, sessionAuth.second)
+                if (moodleHost == null) imageUrl
+                else imageUrl.canonicalMoodleFileUrl(moodleHost)
             },
         )
     }
@@ -720,9 +697,9 @@ class MoodleCourseRepository @Inject constructor(
      */
     private fun parseModuleFiles(contentsArray: JSONArray?): List<CourseFile> {
         if (contentsArray == null) return emptyList()
-        val (token, host) = currentAuth() ?: return emptyList()
+        val host = currentHost() ?: return emptyList()
         return (0 until contentsArray.length()).mapNotNull { fileIndex ->
-            parseModuleFile(contentsArray.getJSONObject(fileIndex), token, host)
+            parseModuleFile(contentsArray.getJSONObject(fileIndex), host)
         }
     }
 
@@ -730,16 +707,16 @@ class MoodleCourseRepository @Inject constructor(
      * Convierte un archivo crudo de Moodle en `CourseFile`.
      *
      * @param fileJson `JSONObject` de archivo.
-     * @param token Token de la sesión activa.
-     * @param host Host de Moodle (el token solo se añade a este host).
+     * @param host Host de Moodle (solo a las URLs de este host se les
+     *   aplica la canonicalización).
      * @return Archivo de dominio, o `null` si no tiene URL.
      */
-    private fun parseModuleFile(fileJson: JSONObject, token: String, host: String): CourseFile? {
+    private fun parseModuleFile(fileJson: JSONObject, host: String): CourseFile? {
         val rawFileUrl = fileJson.optString("fileurl", "")
         if (rawFileUrl.isEmpty()) return null
         return CourseFile(
             fileName = fileJson.optString("filename"),
-            fileUrl = rawFileUrl.appendMoodleToken(token, host),
+            fileUrl = rawFileUrl.canonicalMoodleFileUrl(host),
             fileSize = fileJson.optLong("filesize", 0),
             mimeType = fileJson.optString("mimetype").takeIf { it.isNotEmpty() },
             timeModified = fileJson.optLong("timemodified", 0),
@@ -769,8 +746,8 @@ class MoodleCourseRepository @Inject constructor(
      * ## Por qué sin token
      *
      * Porque la URL se va a guardar en Room. Si se guardara con
-     * token, el token quedaría en claro en la base de datos. El token
-     * se añade al vuelo cuando se lee (en
+     * token, el token quedaría en claro en la base de datos. La URL
+     * se normaliza al vuelo cuando se lee (en
      * [CourseWithAssignments.toDomainModel]).
      *
      * @param overviewFilesArray Array `overviewfiles` del curso, o

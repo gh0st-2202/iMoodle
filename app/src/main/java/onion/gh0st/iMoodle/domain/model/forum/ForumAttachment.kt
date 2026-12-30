@@ -11,13 +11,13 @@ package onion.gh0st.iMoodle.domain.model.forum
  *
  * ## Sobre la URL
  *
- * La URL es una `pluginfile.php` autenticada: el `wstoken` ya viene
- * añadido por el repositorio al interpretar la respuesta. Se abre en
- * el WebView autenticado o con la app externa según el tipo de
- * archivo.
+ * La URL es una `pluginfile.php` canónica **sin token**: el
+ * repositorio normaliza la respuesta de Moodle y la descarga se
+ * autentica con las cookies de la sesión activa. Se abre en el WebView
+ * autenticado o con la app externa según el tipo de archivo.
  *
  * @property fileName Nombre visible del archivo.
- * @property fileUrl URL de descarga con token.
+ * @property fileUrl URL de descarga sin token.
  * @property mimeType Tipo MIME, o `null` si Moodle no lo informa.
  * @property fileSize Tamaño en bytes, o `null` si no se conoce.
  */
